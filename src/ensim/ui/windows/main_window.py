@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl
+from PyQt6.QtCore import QTimer, QUrl
 from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QFileDialog,
@@ -22,6 +22,7 @@ from ensim.core.project_manager import ProjectFileError
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import motion, theme
+from ..recovery import Recovery
 from ..sections.log import LogSection
 from ..settings import Settings
 from ..shell import Header, NavRail, StatusStrip
@@ -30,6 +31,7 @@ from ..units import UNITS, fmt
 from ..workspace import Workspace
 
 PROJECT_FILTER = "EnSim project (*.ensim);;All files (*)"
+AUTOSAVE_INTERVAL_MS = 15_000  # unsaved work is copied to the recovery folder this often
 DOCS_URL = "https://spaceengineerss.github.io/EnSim/"
 
 
@@ -104,6 +106,14 @@ class MainWindow(QMainWindow):
         ws.message.connect(self.notify)
         ws.modified_changed.connect(lambda _m: self._update_title())
         ws.project_loaded.connect(self._project_loaded)
+        ws.inputs_restored.connect(self._inputs_restored)
+        ws.modified_changed.connect(self._modified_changed)
+        self.recovery = Recovery(self.settings.recovery_dir)
+        self._autosave = QTimer(self)
+        self._autosave.setInterval(AUTOSAVE_INTERVAL_MS)
+        self._autosave.timeout.connect(self.autosave)
+        self._autosave.start()
+        ws.history_changed.connect(self._history_changed)
         ws.engine_started.connect(lambda: self.header.set_state("Running…"))
         ws.engine_result.connect(self._engine_done)
         ws.engine_failed.connect(self._engine_failed)
@@ -137,6 +147,15 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self._action("Export &flight…", None, self.export_flight))
         file_menu.addSeparator()
         file_menu.addAction(self._action("&Quit", "Ctrl+Q", self.close))
+
+        edit = bar.addMenu("&Edit")
+        self.undo_action = self._action("&Undo", "Ctrl+Z", self.undo)
+        self.redo_action = self._action("&Redo", None, self.redo)
+        self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        self.undo_action.setEnabled(False)
+        self.redo_action.setEnabled(False)
+        edit.addAction(self.undo_action)
+        edit.addAction(self.redo_action)
 
         view = bar.addMenu("&View")
         themes = QActionGroup(self)
@@ -333,6 +352,81 @@ class MainWindow(QMainWindow):
             if section.built:
                 section.load_from_project()
 
+    # recovery copies of unsaved work
+
+    def autosave(self) -> None:
+        """Copy unsaved changes to the recovery file; runs on a timer."""
+        if self.workspace.project.is_modified:
+            self.recovery.write(self.workspace.project)
+
+    def _modified_changed(self, modified: bool) -> None:
+        if not modified:
+            # Saved, or replaced by another project: the copy has served
+            self.recovery.clear()
+
+    def offer_recovery(self) -> bool:
+        """Ask about work a previous session left unsaved; True if some was restored."""
+        orphans = self.recovery.orphans()
+        if not orphans:
+            return False
+        newest = orphans[0]
+        when = newest.written.replace("T", " at ") or "an unknown time"
+        more = (
+            f"\n\n{len(orphans) - 1} older unsaved copies will be discarded."
+            if len(orphans) > 1
+            else ""
+        )
+        answer = QMessageBox.question(
+            self,
+            "Unsaved work found",
+            f"EnSim did not close properly last time. Unsaved changes to "
+            f"“{newest.name}” from {when} were kept.{more}\n\nRestore them?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        restored = False
+        if answer == QMessageBox.StandardButton.Yes:
+            try:
+                self.workspace.load(newest.file)
+            except ProjectFileError as error:
+                QMessageBox.warning(self, "Restore", str(error))
+            else:
+                # Still unsaved: Save writes to the file it came from, if there was one
+                self.workspace.project.current_path = newest.original
+                self.workspace.project.mark_modified()
+                self.workspace.modified_changed.emit(True)
+                self._update_title()
+                self.notify(f"Restored unsaved changes to {newest.name}")
+                restored = True
+        for orphan in orphans:
+            orphan.drop()
+        if restored:
+            self.autosave()
+        return restored
+
+    # undo and redo of project inputs
+
+    _INPUT_PAGE = {"engine": 0, "rocket": 1, "recovery": 1, "environment": 2}
+
+    def undo(self) -> None:
+        if self.workspace.undo() is not None:
+            self.notify("Undid the last input change")
+
+    def redo(self) -> None:
+        if self.workspace.redo() is not None:
+            self.notify("Redid the input change")
+
+    def _history_changed(self, can_undo: bool, can_redo: bool) -> None:
+        self.undo_action.setEnabled(can_undo)
+        self.redo_action.setEnabled(can_redo)
+
+    def _inputs_restored(self, section: str) -> None:
+        # Show the page the change was on, so the user sees what moved
+        self.show_section(self._INPUT_PAGE[section])
+        for page in self.created_sections():
+            if page.built:
+                page.load_from_project()
+
     def _confirm_discard(self) -> bool:
         if not self.workspace.project.is_modified:
             return True
@@ -516,6 +610,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.settings.set_geometry("main", self.saveGeometry())
+        self._autosave.stop()
+        self.recovery.clear()
         if not self.tasks.shutdown(3000):
             self.notify("Some calculations were still running at exit")
         self.log.detach()

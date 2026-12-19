@@ -72,6 +72,11 @@ class Workspace(QObject):
     engine_outdated = pyqtSignal(bool)  # True while the inputs differ from the last run
     rocket_changed = pyqtSignal()
     message = pyqtSignal(str)  # short status line text
+    history_changed = pyqtSignal(bool, bool)  # undo available, redo available
+    inputs_restored = pyqtSignal(str)  # section whose inputs an undo or redo put back
+
+    HISTORY_LIMIT = 200
+    MERGE_WINDOW = 0.8  # s; quick successive edits of the same fields are one step
 
     def __init__(self, tasks: TaskRunner):
         super().__init__()
@@ -83,6 +88,9 @@ class Workspace(QObject):
         self.results: dict[str, Any] = {}  # latest result per analysis, for reports
         self.engine_elapsed = 0.0
         self._run_key: tuple | None = None
+        # Each step: section, values before, values after, time of the last edit in it
+        self._undo: list[tuple[str, dict[str, Any], dict[str, Any], float]] = []
+        self._redo: list[tuple[str, dict[str, Any], dict[str, Any], float]] = []
 
     @property
     def data(self) -> ProjectData:
@@ -108,18 +116,30 @@ class Workspace(QObject):
         self.run = None
         self._run_key = None
         self.results.clear()
+        self._undo.clear()
+        self._redo.clear()
+        self.history_changed.emit(False, False)
         self.project_loaded.emit()
         self.modified_changed.emit(False)
 
     def update(self, section: str, **values: Any) -> None:
         """Set fields of ``engine``, ``rocket``, ``recovery`` or ``environment``."""
+        before, after = self._set(section, values)
+        if before:
+            self._record(section, before, after)
+
+    def _set(self, section: str, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Write the values that differ; returns what they were and what they are now."""
         target = getattr(self.data, section)
-        changed = False
+        before: dict[str, Any] = {}
+        after: dict[str, Any] = {}
         for key, value in values.items():
-            if getattr(target, key) != value:
+            old = getattr(target, key)
+            if old != value:
+                before[key] = old
+                after[key] = value
                 setattr(target, key, value)
-                changed = True
-        if changed:
+        if before:
             was = self.project.is_modified
             self.project.mark_modified()
             if not was:
@@ -128,6 +148,55 @@ class Workspace(QObject):
                 self.rocket_changed.emit()
             if section == "engine" and self.result is not None:
                 self.engine_outdated.emit(not self.engine_is_current())
+        return before, after
+
+    # undo and redo
+
+    def _record(self, section: str, before: dict[str, Any], after: dict[str, Any]) -> None:
+        now = time.monotonic()
+        last = self._undo[-1] if self._undo else None
+        if (
+            last is not None
+            and last[0] == section
+            and set(last[2]) == set(after)
+            and now - last[3] < self.MERGE_WINDOW
+        ):
+            # Stepping a field with the arrow keys or the wheel: keep the first
+            # "before" and the newest "after"
+            self._undo[-1] = (section, last[1], after, now)
+        else:
+            self._undo.append((section, before, after, now))
+            del self._undo[: -self.HISTORY_LIMIT]
+        self._redo.clear()
+        self.history_changed.emit(True, False)
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    def undo(self) -> str | None:
+        """Take back the last input change; returns the section it was in."""
+        return self._step(self._undo, self._redo, 1)
+
+    def redo(self) -> str | None:
+        """Apply again the change the last undo took back."""
+        return self._step(self._redo, self._undo, 2)
+
+    def _step(self, source: list, target: list, which: int) -> str | None:
+        if not source:
+            return None
+        entry = source.pop()
+        section = entry[0]
+        self._set(section, entry[which])
+        # Never merge a later edit into a step that was undone or redone
+        target.append((section, entry[1], entry[2], -1.0))
+        self.history_changed.emit(self.can_undo, self.can_redo)
+        self.inputs_restored.emit(section)
+        return section
 
     # engine
 

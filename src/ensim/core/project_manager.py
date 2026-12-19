@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
@@ -340,7 +341,11 @@ class ProjectManager:
         if not self.data.created:
             self.data.created = self.data.modified
         try:
-            target.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+            # Written beside the target and moved over it, so a crash or a full
+            # disk in the middle leaves the previous file whole
+            temporary = target.with_name(target.name + ".tmp")
+            temporary.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+            os.replace(temporary, target)
         except OSError as error:
             raise ProjectFileError(
                 f"Could not write {target}: {error.strerror or error}"

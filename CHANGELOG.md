@@ -34,6 +34,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   In the library: `ensim.core.wind.WindProfile` and
   `simulate_flight_6dof(..., wind_profile=...)`.
 
+- Undo and redo for the inputs of a project (Ctrl+Z, Ctrl+Y), across the
+  engine, vehicle, recovery and site pages. Quick steps of one field count as
+  one change.
+- Recovery of unsaved work. Unsaved changes are copied aside every 15 seconds,
+  and after a crash or a power cut the next start offers to restore them.
+  Project files are now replaced in one step when saving, so an interrupted
+  save cannot leave half a file.
 - Reports with figures. *File → Export report* now writes a self-contained
   web page or an A4 PDF with the nozzle, the vehicle, the drag curve, the
   trajectory, the time histories and the dispersion, next to the tables. The

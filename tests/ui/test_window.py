@@ -427,3 +427,59 @@ def test_reports_with_figures_as_web_page_and_pdf(example, qapp, tmp_path):
     markdown = tmp_path / "report.md"
     win.write_report(markdown)
     assert "## Vehicle: " in markdown.read_text(encoding="utf-8")
+
+
+def test_undo_and_redo_of_project_inputs(example, qapp, monkeypatch):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    win = example
+    ws = win.workspace
+    win.show_section(0)
+    qapp.processEvents()
+    engine = win.sections[0]
+    assert not win.undo_action.isEnabled() and not win.redo_action.isEnabled()
+
+    # Typing a value into a field is one step
+    engine.pc.setFocus()
+    engine.pc.setValue(35.0)
+    assert ws.data.engine.chamber_pressure_bar == pytest.approx(35.0)
+    assert win.undo_action.isEnabled()
+    # Stepping the same field again at once belongs to the same step
+    engine.pc.setValue(36.0)
+    assert len(ws._undo) == 1
+    # A change on another page, later
+    monkeypatch.setattr(ws, "MERGE_WINDOW", 0.0)
+    win.show_section(1)
+    qapp.processEvents()
+    vehicle = win.sections[1]
+    vehicle.body_length.setValue(2.4)
+    assert ws.data.rocket.body_length == pytest.approx(2.4)
+    assert len(ws._undo) == 2
+
+    # Ctrl+Z works with the cursor in a number field, and shows the page it changed
+    vehicle.body_length.setFocus()
+    QTest.keyClick(vehicle.body_length, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    qapp.processEvents()
+    assert ws.data.rocket.body_length == pytest.approx(1.8)
+    assert vehicle.body_length.value_si() == pytest.approx(1.8)
+    win.undo()
+    assert ws.data.engine.chamber_pressure_bar == pytest.approx(20.0)
+    assert engine.pc.value_si() == pytest.approx(20e5)
+    assert win.current_section() is engine
+    assert not win.undo_action.isEnabled() and win.redo_action.isEnabled()
+
+    win.redo()
+    assert ws.data.engine.chamber_pressure_bar == pytest.approx(36.0)
+    QTest.keyClick(win, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    qapp.processEvents()
+    assert ws.data.rocket.body_length == pytest.approx(2.4)
+    assert not win.redo_action.isEnabled()
+
+    # A new edit after an undo drops the redo branch; opening a project clears the history
+    win.undo()
+    vehicle.body_length.setValue(3.0)
+    assert not win.redo_action.isEnabled() and len(ws._undo) == 2
+    ws.project._modified = False
+    win.new_project()
+    assert not win.undo_action.isEnabled() and not ws._undo

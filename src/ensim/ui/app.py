@@ -84,8 +84,10 @@ def run(argv: list[str] | None = None) -> int:
     splash.finish(window)
     window.tasks.submit("warm-up", _warm_up, on_result=lambda _r: window.notify("Ready"))
 
-    if settings.first_run:
-        settings.mark_seen()
+    recovered = window.offer_recovery()
+    first_run = settings.first_run
+    settings.mark_seen()
+    if first_run and not recovered:
         from .windows.main_window import examples_dir
 
         folder = examples_dir()

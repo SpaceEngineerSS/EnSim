@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
+from PyQt6.QtGui import QFont, QKeySequence
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QAbstractSpinBox,
@@ -115,6 +115,18 @@ class NumberField(QDoubleSpinBox):
         if quantity is not None:
             UNITS.changed.connect(lambda _system: self._apply_units())
         self._apply_units()
+
+    def event(self, event) -> bool:
+        # The text box would keep Ctrl+Z and Ctrl+Y for its own typing history,
+        # which is empty once a value is entered. Leaving them unclaimed lets
+        # the window undo the project input instead.
+        if event.type() == QEvent.Type.ShortcutOverride and (
+            event.matches(QKeySequence.StandardKey.Undo)
+            or event.matches(QKeySequence.StandardKey.Redo)
+        ):
+            event.ignore()
+            return False
+        return super().event(event)
 
     @property
     def unit(self) -> str:

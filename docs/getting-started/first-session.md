@@ -48,6 +48,15 @@ transitions.
 ## Files
 
 Projects are `.ensim` files (plain JSON, see [project files](../library/project-files.md)).
+*Edit → Undo* (Ctrl+Z) takes back the last change to an input of the project
+and shows the page it was on; *Redo* is Ctrl+Y. The history covers the engine,
+vehicle, recovery and site inputs since the project was opened, not the
+settings of an analysis.
+
+While a project has unsaved changes, EnSim keeps a copy of it and refreshes
+the copy every 15 seconds. If the application or the computer stops without a
+clean exit, the next start offers to restore that work. Saving, or closing
+normally, removes the copy.
 *File → Export report* writes the session as a web page or a PDF with its
 figures, or as Markdown with text and tables only; *Export results as JSON*
 writes every number the session computed. *Export flight* writes the time

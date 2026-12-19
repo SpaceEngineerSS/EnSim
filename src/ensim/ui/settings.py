@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QSettings
+from PyQt6.QtCore import QByteArray, QSettings, QStandardPaths
 
 from ensim.utils.units import UnitSystem
 
@@ -14,8 +14,13 @@ class Settings:
         # A path gives an isolated INI store (tests, screenshot scripts)
         if path is None:
             self._store = QSettings("EnSim", "EnSim")
+            data = QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.AppLocalDataLocation
+            )
+            self.recovery_dir = Path(data) / "recovery"
         else:
             self._store = QSettings(str(path), QSettings.Format.IniFormat)
+            self.recovery_dir = path.parent / "recovery"
 
     def _get(self, key: str, default, kind=str):
         value = self._store.value(key, default)
