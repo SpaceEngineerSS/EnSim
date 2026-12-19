@@ -236,3 +236,17 @@ class TestNASASP194Examples:
 
         assert f_1t is not None, "1T mode not found"
         assert 200 < f_1t < 1000, f"1T = {f_1t:.0f} Hz outside the geometry-scale interval"
+
+
+def test_mode_names_are_unique_and_radial_modes_use_their_order():
+    from ensim.core.instability import ModeType, calculate_transverse_modes
+
+    modes = calculate_transverse_modes(0.3, 1200.0, max_m=3, max_n=2)
+    names = [mode.name for mode in modes]
+    assert len(names) == len(set(names))
+    radial = sorted(
+        (mode for mode in modes if mode.mode_type == ModeType.RADIAL), key=lambda m: m.frequency
+    )
+    assert [mode.name for mode in radial] == ["1R", "2R"]
+    # 1R: first zero of J0' is 3.8317
+    assert radial[0].frequency == pytest.approx(3.8317 * 1200.0 / (np.pi * 0.3), rel=1e-4)

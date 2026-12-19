@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
@@ -135,20 +136,111 @@ def _major_version(text: str) -> int:
     return int(match.group(1)) if match else 1
 
 
+# Physical limits of the numbers in a project file: (lowest, highest, lowest itself allowed).
+# Anything not listed only has to be a finite number.
+_POSITIVE = (0.0, math.inf, False)
+_NOT_NEGATIVE = (0.0, math.inf, True)
+_LIMITS: dict[str, tuple[float, float, bool]] = {
+    "engine.of_ratio": _POSITIVE,
+    "engine.chamber_pressure_bar": _POSITIVE,
+    "engine.throat_area_cm2": _POSITIVE,
+    "engine.expansion_ratio": (1.0, math.inf, False),
+    "engine.ambient_pressure_bar": _NOT_NEGATIVE,
+    "engine.eta_cstar": (0.0, 1.0, False),
+    "engine.eta_cf": (0.0, 1.0, False),
+    "engine.alpha_deg": (0.0, 89.0, True),
+    "engine.contraction_ratio": (1.0, math.inf, False),
+    "engine.characteristic_length": _POSITIVE,
+    "rocket.nose_length": _POSITIVE,
+    "rocket.nose_diameter": _POSITIVE,
+    "rocket.nose_mass": _NOT_NEGATIVE,
+    "rocket.body_length": _POSITIVE,
+    "rocket.body_diameter": _POSITIVE,
+    "rocket.body_mass": _NOT_NEGATIVE,
+    "rocket.axial_drag_coefficient": _NOT_NEGATIVE,
+    "rocket.fin_count": (0.0, 64.0, True),
+    "rocket.fin_root_chord": _POSITIVE,
+    "rocket.fin_tip_chord": _NOT_NEGATIVE,
+    "rocket.fin_span": _POSITIVE,
+    "rocket.fin_sweep_angle": (-89.0, 89.0, True),
+    "rocket.fin_mass": _NOT_NEGATIVE,
+    "rocket.engine_mass_dry": _NOT_NEGATIVE,
+    "rocket.tank_length": _POSITIVE,
+    "rocket.fuel_mass": _NOT_NEGATIVE,
+    "rocket.oxidizer_mass": _NOT_NEGATIVE,
+    "recovery.main_diameter": _NOT_NEGATIVE,
+    "recovery.main_cd": _NOT_NEGATIVE,
+    "recovery.main_deploy_altitude": _NOT_NEGATIVE,
+    "recovery.drogue_diameter": _NOT_NEGATIVE,
+    "recovery.drogue_cd": _NOT_NEGATIVE,
+    "environment.wind_speed": _NOT_NEGATIVE,
+    "environment.rail_length": _NOT_NEGATIVE,
+    "environment.launch_altitude": (-500.0, math.inf, True),
+    "environment.launch_angle": (0.0, 90.0, False),
+    "environment.latitude": (-90.0, 90.0, True),
+    "environment.longitude": (-180.0, 180.0, True),
+}
+
+
+def _checked(section: str, key: str, value: Any, default: Any) -> Any:
+    """``value`` as the type of ``default``, or a :class:`ProjectFileError` that names the field."""
+    where = f"{section}.{key}"
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            raise ProjectFileError(f"{where} must be true or false, not {value!r}")
+        return value
+    if isinstance(default, str):
+        if not isinstance(value, str) or not value.strip():
+            raise ProjectFileError(f"{where} must be a non-empty text, not {value!r}")
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ProjectFileError(f"{where} must be a number, not {value!r}")
+    if not math.isfinite(value):
+        raise ProjectFileError(f"{where} must be a finite number")
+    low, high, low_allowed = _LIMITS.get(where, (-math.inf, math.inf, True))
+    if value < low or value > high or (value == low and not low_allowed):
+        if high == math.inf:
+            wanted = f"{'at least' if low_allowed else 'greater than'} {low:g}"
+        else:
+            wanted = f"between {low:g} and {high:g}" + ("" if low_allowed else f", above {low:g}")
+        raise ProjectFileError(f"{where} must be {wanted}; the file has {value:g}")
+    if isinstance(default, int):
+        if float(value) != int(value):
+            raise ProjectFileError(f"{where} must be a whole number; the file has {value:g}")
+        return int(value)
+    return float(value)
+
+
+def _optional_number(value: Any) -> float | None:
+    """Cached results are a convenience: anything that is not a finite number is dropped."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
 def _section(cls: type[T], values: Any, name: str) -> T:
-    """Build a section dataclass, ignoring unknown keys and keeping defaults for missing ones."""
+    """Build a section dataclass, ignoring unknown keys and keeping defaults for missing ones.
+
+    Every value is checked for its type and physical range, so a damaged or
+    hand-edited file is refused when it is opened and not somewhere inside a
+    calculation.
+    """
     if values is None:
         return cls()
     if not isinstance(values, dict):
         raise ProjectFileError(f"Section '{name}' must be an object")
+    defaults = cls()
     known = {f.name for f in fields(cls)}
     unknown = sorted(set(values) - known)
     if unknown:
         logger.info("Ignoring unknown %s fields: %s", name, ", ".join(unknown))
-    try:
-        return cls(**{key: values[key] for key in values if key in known})
-    except TypeError as error:
-        raise ProjectFileError(f"Section '{name}' is invalid: {error}") from error
+    return cls(
+        **{
+            key: _checked(name, key, values[key], getattr(defaults, key))
+            for key in values
+            if key in known
+        }
+    )
 
 
 class ProjectManager:
@@ -240,6 +332,8 @@ class ProjectManager:
             raise ProjectFileError(f"{path.name} is not a valid project file")
 
         meta = raw.get("meta") or {}
+        if not isinstance(meta, dict):
+            raise ProjectFileError("Section 'meta' must be an object")
         data = ProjectData(
             version=str(meta.get("version", "1.0")),
             created=str(meta.get("created", "")),
@@ -248,9 +342,11 @@ class ProjectManager:
         if "engine" not in raw and "fuel" in raw:
             # EnSim 1.x wrote the engine inputs at the top level
             data.engine = _section(EngineData, raw, "engine")
-            data.last_isp_vacuum = raw.get("isp_vacuum")
-            data.last_thrust = raw.get("thrust")
+            data.last_isp_vacuum = _optional_number(raw.get("isp_vacuum"))
+            data.last_thrust = _optional_number(raw.get("thrust"))
         else:
+            if not isinstance(raw.get("engine") or {}, dict):
+                raise ProjectFileError("Section 'engine' must be an object")
             engine = dict(raw.get("engine") or {})
             if "ambient" in engine and "ambient_pressure_bar" not in engine:
                 engine["ambient_pressure_bar"] = _ambient_from_label(str(engine.pop("ambient")))
@@ -259,9 +355,20 @@ class ProjectManager:
             data.recovery = _section(RecoveryData, raw.get("recovery"), "recovery")
             data.environment = _section(EnvironmentData, raw.get("environment"), "environment")
             results = raw.get("results") or {}
-            data.last_isp_vacuum = results.get("isp_vacuum")
-            data.last_thrust = results.get("thrust")
-            data.last_apogee = results.get("apogee")
+            if not isinstance(results, dict):
+                results = {}
+            data.last_isp_vacuum = _optional_number(results.get("isp_vacuum"))
+            data.last_thrust = _optional_number(results.get("thrust"))
+            data.last_apogee = _optional_number(results.get("apogee"))
+
+        try:
+            NoseShape(data.rocket.nose_shape.lower())
+        except ValueError:
+            choices = ", ".join(shape.value for shape in NoseShape)
+            raise ProjectFileError(
+                f"rocket.nose_shape must be one of {choices}; the file has "
+                f"'{data.rocket.nose_shape}'"
+            ) from None
 
         if _major_version(data.version) < 4:
             # 3.x and older treated every reactant as a 298 K gas under these names
@@ -380,3 +487,40 @@ class ProjectManager:
                 deploy_trigger=DeployTrigger.AT_APOGEE,
             )
         return main, drogue
+
+
+def flight_arguments(data: ProjectData, rocket: Rocket, result: Any) -> dict[str, Any]:
+    """Keyword arguments for ``simulate_flight_6dof`` from a project and its engine result.
+
+    The desktop application and ``ensim run --flight`` both fly a project
+    through this function, so they cannot drift apart. ``result`` is an
+    :class:`~ensim.core.engine.EngineResult` computed with a throat area.
+    """
+    vacuum = result.vacuum
+    if vacuum.mass_flow_rate is None or result.effective_exit_area is None:
+        raise ValueError("A flight needs an engine result with a throat area")
+    environment = data.environment
+    recovery = data.recovery
+    return {
+        "rocket": rocket,
+        "thrust_vac": vacuum.thrust,
+        "isp_vac": vacuum.isp,
+        "burn_time": rocket.engine.propellant_mass / vacuum.mass_flow_rate,
+        "exit_area": result.effective_exit_area,
+        "nozzle_exit_pressure": vacuum.exit_pressure,
+        "launch_angle_deg": environment.launch_angle,
+        "launch_azimuth_deg": environment.launch_azimuth,
+        "rail_length": environment.rail_length,
+        "wind_speed": environment.wind_speed,
+        "wind_direction_deg": environment.wind_direction,
+        "use_wgs84": environment.use_wgs84,
+        "launch_latitude_deg": environment.latitude,
+        "launch_longitude_deg": environment.longitude,
+        "launch_altitude_m": environment.launch_altitude,
+        "chute_diameter": recovery.main_diameter,
+        "chute_cd": recovery.main_cd,
+        "deploy_at_apogee": not recovery.dual_deploy,
+        "main_deploy_altitude_m": recovery.main_deploy_altitude,
+        "drogue_diameter": recovery.drogue_diameter if recovery.dual_deploy else 0.0,
+        "drogue_cd": recovery.drogue_cd,
+    }

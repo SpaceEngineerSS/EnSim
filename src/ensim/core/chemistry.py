@@ -377,6 +377,12 @@ def compute_thermo(
     return g_rt, h_rt, cp_r
 
 
+# Lowest log of a scaled species amount in the refinement. At a few hundred
+# kelvin radicals fall to mole fractions near 1e-150; a floor of -80 (1e-35)
+# pinned them and no cool, fuel-rich mixture could converge.
+_LOG_AMOUNT_FLOOR = -690.0
+
+
 def solve_equilibrium_gordon_mcbride(
     T: float,
     P_atm: float,
@@ -496,7 +502,7 @@ def solve_equilibrium_gordon_mcbride(
         z_seed,
         jac=optimality_jacobian,
         bounds=(
-            np.concatenate((np.full(n_species, -80.0), np.full(b_i.size, -1e3))),
+            np.concatenate((np.full(n_species, _LOG_AMOUNT_FLOOR), np.full(b_i.size, -1e3))),
             np.concatenate((np.full(n_species, 20.0), np.full(b_i.size, 1e3))),
         ),
         xtol=1e-11,
@@ -508,7 +514,11 @@ def solve_equilibrium_gordon_mcbride(
     n = x * scale
     balance_scale = np.maximum(np.abs(b_i), 1.0)
     balance_error = float(np.max(np.abs(a_ij @ n - b_i) / balance_scale))
-    stationarity_error = float(np.max(np.abs(optimality_residual(refined.x)[:n_species])))
+    stationarity = optimality_residual(refined.x)[:n_species]
+    # A species resting on the floor is at equilibrium if it would rather be rarer still
+    on_floor = refined.x[:n_species] <= _LOG_AMOUNT_FLOOR + 1e-9
+    stationarity = np.where(on_floor, np.minimum(stationarity, 0.0), stationarity)
+    stationarity_error = float(np.max(np.abs(stationarity)))
     converged = bool(
         refined.success and balance_error <= max(tol, 1e-8) and stationarity_error <= 1e-6
     )
@@ -725,6 +735,19 @@ class CombustionProblem:
                 if point is not None:
                     samples.append(point)
         samples.sort()
+        if samples and samples[0][1] > 0.0 and samples[0][0] > lower_temperature:
+            # The root is colder than every temperature solved so far. Close in on
+            # the lower limit, where the equilibrium itself may stop converging.
+            floor = lower_temperature
+            for _ in range(6):
+                trial = 0.5 * (floor + samples[0][0])
+                point = sample(trial)
+                if point is None:
+                    floor = trial
+                    continue
+                samples.insert(0, point)
+                if point[1] <= 0.0:
+                    break
 
         exact = next((temperature for temperature, residual in samples if residual == 0.0), None)
         brackets = [
@@ -748,6 +771,12 @@ class CombustionProblem:
                     rtol=1e-12,
                     maxiter=max_iterations,
                 )
+            )
+        elif samples and samples[0][1] > 0.0:
+            raise CalculationError(
+                f"The adiabatic temperature is below {samples[0][0]:.0f} K, the coldest "
+                "state the gas-phase equilibrium could be solved for. A mixture this cold "
+                "would not stay a gas; check the mixture ratio."
             )
         else:
             raise CalculationError(

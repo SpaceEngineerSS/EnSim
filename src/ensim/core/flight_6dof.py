@@ -538,9 +538,10 @@ def _flight_evaluate(
     else:
         lat = 0.0
         lon = 0.0
-        h_geod = 0.0
         height = r[2]
-        air_altitude = max(0.0, height)
+        # The pad may be above sea level: air and gravity follow the true altitude
+        h_geod = height + p[_P_LAUNCH_ALT]
+        air_altitude = max(0.0, h_geod)
         pos_enu = r.copy()
         vel_enu = v.copy()
         g = calculate_gravity_vector(air_altitude)
@@ -784,7 +785,7 @@ def _pack_parameters(
     p[_P_WIND_TO] = np.radians(wind_direction_deg + 180.0)
     p[_P_WIND_TOP] = wind_profile_top_m
     p[_P_EARTH] = 1.0 if use_wgs84 else 0.0
-    p[_P_LAUNCH_ALT] = launch_altitude_m if use_wgs84 else 0.0
+    p[_P_LAUNCH_ALT] = launch_altitude_m
     p[_P_CN_FINS] = components["cn_fins"]
     p[_P_CP_FINS] = components["cp_fins"]
     p[_P_FIN_DELTA] = np.radians(fin_misalignment_deg)
@@ -868,7 +869,9 @@ def simulate_flight_6dof(
         use_wgs84: Integrate in ECI with WGS-84 J2 gravity and Earth rotation.
         launch_latitude_deg: Geodetic latitude of the pad in WGS-84 mode.
         launch_longitude_deg: Longitude of the pad in WGS-84 mode.
-        launch_altitude_m: Height of the pad above the WGS-84 ellipsoid, m.
+        launch_altitude_m: Altitude of the pad, m: above mean sea level in the
+            flat-Earth model, above the WGS-84 ellipsoid in WGS-84 mode. Air
+            density, pressure and gravity are taken at the true altitude.
         chute_cd: Main parachute drag coefficient on its nominal area.
         drogue_diameter: Drogue diameter, m (0 = none). With a drogue the
             drogue opens at apogee and the main at ``main_deploy_altitude_m``;
@@ -911,8 +914,8 @@ def simulate_flight_6dof(
         raise PhysicsViolationError("Launch latitude must be between -90 and 90 degrees")
     if use_wgs84 and not -180.0 <= launch_longitude_deg <= 180.0:
         raise PhysicsViolationError("Launch longitude must be between -180 and 180 degrees")
-    if use_wgs84 and not np.isfinite(launch_altitude_m):
-        raise PhysicsViolationError("Launch altitude must be finite")
+    if not np.isfinite(launch_altitude_m) or launch_altitude_m < -500.0:
+        raise PhysicsViolationError("Launch altitude must be finite and above -500 m")
 
     mdot = thrust_vac * throttle / (isp_vac * G0)
     p = _pack_parameters(
@@ -1254,7 +1257,7 @@ def simulate_flight_6dof(
         reference_frame="wgs84_eci" if use_wgs84 else "local_enu",
         launch_latitude_deg=launch_latitude_deg if use_wgs84 else None,
         launch_longitude_deg=launch_longitude_deg if use_wgs84 else None,
-        launch_altitude_m=launch_altitude_m if use_wgs84 else 0.0,
+        launch_altitude_m=launch_altitude_m,
         parachute_deploy_time=deploy_time,
         drogue_deploy_time=drogue_time,
         landing_x=landing[0] if landing else None,

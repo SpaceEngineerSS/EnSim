@@ -42,7 +42,9 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "EngineUQAnalyzer",
         "EngineUQInput",
         "EngineUQResult",
+        "EngineUncertainty",
         "evaluate_ideal_engine_performance",
+        "propagate_engine_uncertainty",
     ),
     "flight_6dof": (
         "FlightResult6DOF",

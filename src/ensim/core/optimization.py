@@ -45,17 +45,18 @@ class TrajectoryConstraints:
         max_dynamic_pressure: Maximum dynamic pressure (Pa)
         max_acceleration: Maximum acceleration (g's)
         min_altitude: Minimum altitude (m)
-        target_altitude: Target orbit altitude (m)
-        target_velocity: Target orbital velocity (m/s)
-        target_flight_path_angle: Target FPA at insertion (rad)
+        target_altitude: Target altitude at burnout (m)
+        target_velocity: Target speed at burnout (m/s); None leaves it free
+        target_flight_path_angle: Target flight path angle at burnout (rad);
+            None leaves it free
     """
 
     max_dynamic_pressure: float = 35000.0  # ~35 kPa max Q
     max_acceleration: float = 6.0  # 6g max
     min_altitude: float = 0.0
     target_altitude: float = 200_000.0  # 200 km
-    target_velocity: float = 7800.0  # ~7.8 km/s
-    target_flight_path_angle: float = 0.0  # Horizontal at insertion
+    target_velocity: float | None = 7800.0  # ~7.8 km/s
+    target_flight_path_angle: float | None = 0.0  # Horizontal at insertion
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,14 @@ def optimize_gravity_turn(
     planar 3-DOF with propellant depletion, inverse-square gravity, the EnSim
     atmosphere, and optional constant-Cd drag.
 
+    The search starts from the best of a coarse scan of the parameter box, so
+    it does not depend on a lucky first guess. If the gradient-based method
+    stalls, a derivative-free polish with penalised limits finishes the job.
+    ``success`` is True only when the search converged and the limits hold;
+    ``message`` says what was reached and which target or limit is out of
+    reach. Thrust is constant, so the acceleration at burnout is fixed by the
+    vehicle and no pitch program can lower it.
+
     Args:
         vehicle_mass: Initial vehicle mass (kg)
         thrust: Engine thrust (N)
@@ -135,6 +144,8 @@ def optimize_gravity_turn(
 
     history = []
     evaluation_cache: dict[tuple[float, ...], GravityTurnEvaluation] = {}
+    altitude_scale = max(constraints.target_altitude, 1.0)
+    fpa_scale = np.radians(5.0)
 
     def evaluate(x) -> GravityTurnEvaluation:
         key = tuple(float(value) for value in np.round(x, 12))
@@ -153,80 +164,165 @@ def optimize_gravity_turn(
             )
         return evaluation_cache[key]
 
-    def objective(x):
+    def violation(evaluation: GravityTurnEvaluation) -> float:
+        total = max(0.0, constraints.min_altitude - evaluation.min_altitude) / max(
+            abs(constraints.min_altitude), 1.0
+        )
+        if np.isfinite(constraints.max_dynamic_pressure):
+            total += max(
+                0.0, evaluation.max_dynamic_pressure - constraints.max_dynamic_pressure
+            ) / max(constraints.max_dynamic_pressure, 1.0)
+        if np.isfinite(constraints.max_acceleration):
+            total += max(0.0, evaluation.max_acceleration - constraints.max_acceleration) / max(
+                constraints.max_acceleration, 1.0
+            )
+        return total
+
+    def cost(x) -> float:
         evaluation = evaluate(x)
-        altitude_scale = max(constraints.target_altitude, 1.0)
-        velocity_scale = max(constraints.target_velocity, 1.0)
-        fpa_scale = np.radians(5.0)
-        cost = (
-            ((evaluation.final_altitude - constraints.target_altitude) / altitude_scale) ** 2
-            + ((evaluation.final_velocity - constraints.target_velocity) / velocity_scale) ** 2
-            + (
+        cost = ((evaluation.final_altitude - constraints.target_altitude) / altitude_scale) ** 2
+        if constraints.target_velocity is not None:
+            cost += (
+                (evaluation.final_velocity - constraints.target_velocity)
+                / max(constraints.target_velocity, 1.0)
+            ) ** 2
+        if constraints.target_flight_path_angle is not None:
+            cost += (
                 (evaluation.final_flight_path_angle - constraints.target_flight_path_angle)
                 / fpa_scale
-            )
-            ** 2
-        )
-        history.append(float(cost))
+            ) ** 2
         return float(cost)
 
-    def constraint_max_q(x):
-        """Ensure max Q constraint."""
-        return constraints.max_dynamic_pressure - evaluate(x).max_dynamic_pressure
+    def merit(x) -> float:
+        return cost(x) + 1000.0 * violation(evaluate(x)) ** 2
 
-    def constraint_max_accel(x):
-        """Ensure acceleration constraint."""
-        return constraints.max_acceleration - evaluate(x).max_acceleration
+    def objective(x):
+        value = cost(x)
+        history.append(value)
+        return value
 
     def constraint_min_altitude(x):
         return evaluate(x).min_altitude - constraints.min_altitude
 
-    scipy_constraints = [
-        {"type": "ineq", "fun": constraint_max_q},
-        {"type": "ineq", "fun": constraint_max_accel},
-        {"type": "ineq", "fun": constraint_min_altitude},
-    ]
+    # Scaled to order one so the solver weighs them like the objective
+    scipy_constraints = [{"type": "ineq", "fun": constraint_min_altitude}]
+    if np.isfinite(constraints.max_dynamic_pressure):
+        scipy_constraints.append(
+            {
+                "type": "ineq",
+                "fun": lambda x: 1.0
+                - evaluate(x).max_dynamic_pressure / max(constraints.max_dynamic_pressure, 1.0),
+            }
+        )
+    if np.isfinite(constraints.max_acceleration):
+        scipy_constraints.append(
+            {
+                "type": "ineq",
+                "fun": lambda x: 1.0
+                - evaluate(x).max_acceleration / max(constraints.max_acceleration, 1.0),
+            }
+        )
+
+    def penalized_objective(x):
+        history.append(cost(x))
+        return merit(x)
+
+    # Limits count as met within 0.1 %, which is finer than the model
+    slack = 1e-3
+
+    def satisfied(evaluation: GravityTurnEvaluation) -> bool:
+        return (
+            evaluation.max_dynamic_pressure <= constraints.max_dynamic_pressure * (1.0 + slack)
+            and evaluation.max_acceleration <= constraints.max_acceleration * (1.0 + slack)
+            and evaluation.min_altitude >= constraints.min_altitude - 1e-6
+        )
 
     if method == "differential_evolution":
-
-        def penalized_objective(x):
-            evaluation = evaluate(x)
-            violations = (
-                max(0.0, evaluation.max_dynamic_pressure - constraints.max_dynamic_pressure)
-                / max(constraints.max_dynamic_pressure, 1.0)
-                + max(0.0, evaluation.max_acceleration - constraints.max_acceleration)
-                / max(constraints.max_acceleration, 1.0)
-                + max(0.0, constraints.min_altitude - evaluation.min_altitude)
-                / max(abs(constraints.min_altitude), 1.0)
-            )
-            return objective(x) + 1000.0 * violations**2
-
         result = differential_evolution(
             penalized_objective, bounds=bounds, maxiter=100, seed=42, polish=True
         )
+        best, converged = np.asarray(result.x), bool(result.success)
     else:
+        lower = np.array([low for low, _ in bounds])
+        upper = np.array([high for _, high in bounds])
+        seeds = [np.clip(x0, lower, upper)]
+        for angle in (2.0, 6.0, 12.0):
+            for rate in (0.1, 0.3, 0.6, 1.0, 1.6, 2.5):
+                seeds.append(np.array([seeds[0][0], angle, rate]))
+        start = min(seeds, key=merit)
         result = minimize(
             objective,
-            x0,
+            start,
             method=method,
             bounds=bounds,
             constraints=scipy_constraints,
-            options={"maxiter": 100},
+            options={"maxiter": 40},
         )
+        best = np.clip(np.asarray(result.x), lower, upper)
+        converged = bool(result.success) and satisfied(evaluate(best))
+        if not converged or cost(best) > 1e-7:
+            # The fixed-step trajectory is not smooth enough for every line search,
+            # which can also stop early and call it converged
+            if merit(start) < merit(best):
+                best = start
+            polished = minimize(
+                penalized_objective,
+                best,
+                method="Nelder-Mead",
+                bounds=bounds,
+                options={"maxiter": 150, "maxfev": 200, "xatol": 1e-3, "fatol": 1e-9},
+            )
+            if merit(polished.x) <= merit(best):
+                best = np.clip(np.asarray(polished.x), lower, upper)
+            converged = bool(polished.success)
 
-    optimum = evaluate(result.x)
-    constraints_satisfied = (
-        optimum.max_dynamic_pressure <= constraints.max_dynamic_pressure * (1.0 + 1e-8)
-        and optimum.max_acceleration <= constraints.max_acceleration * (1.0 + 1e-8)
-        and optimum.min_altitude >= constraints.min_altitude - 1e-8
+    optimum = evaluate(best)
+    constraints_satisfied = satisfied(optimum)
+    reached = (
+        f"Burnout at {optimum.final_altitude / 1000.0:.1f} km and "
+        f"{optimum.final_velocity:.0f} m/s, flight path angle "
+        f"{np.degrees(optimum.final_flight_path_angle):.1f} deg"
     )
+    problems = []
+    if optimum.max_dynamic_pressure > constraints.max_dynamic_pressure * (1.0 + slack):
+        problems.append(
+            f"dynamic pressure peaks at {optimum.max_dynamic_pressure / 1000.0:.1f} kPa, "
+            f"above the {constraints.max_dynamic_pressure / 1000.0:.1f} kPa limit"
+        )
+    if optimum.max_acceleration > constraints.max_acceleration * (1.0 + slack):
+        problems.append(
+            f"acceleration reaches {optimum.max_acceleration:.1f} g, above the "
+            f"{constraints.max_acceleration:.1f} g limit, which constant thrust cannot avoid"
+        )
+    if optimum.min_altitude < constraints.min_altitude - 1e-6:
+        problems.append("the trajectory drops below the minimum altitude")
+    missed = []
+    if abs(optimum.final_altitude - constraints.target_altitude) > 0.01 * altitude_scale:
+        missed.append("altitude")
+    if (
+        constraints.target_velocity is not None
+        and abs(optimum.final_velocity - constraints.target_velocity)
+        > 0.01 * constraints.target_velocity
+    ):
+        missed.append("speed")
+    if constraints.target_flight_path_angle is not None and abs(
+        optimum.final_flight_path_angle - constraints.target_flight_path_angle
+    ) > np.radians(0.5):
+        missed.append("flight path angle")
+    if missed:
+        problems.append(
+            f"the {' and '.join(missed)} target is out of reach for this vehicle "
+            "inside the limits; this is the closest trajectory"
+        )
+    message = reached + ("; " + "; ".join(problems) if problems else "") + "."
+    targets_met = not missed
     return OptimizationResult(
-        success=result.success,
-        optimal_value=result.fun,
+        success=converged and constraints_satisfied,
+        optimal_value=cost(best),
         optimal_params={
-            "kickoff_altitude": result.x[0],
-            "kickoff_angle": result.x[1],
-            "pitch_rate_deg_s": result.x[2],
+            "kickoff_altitude": best[0],
+            "kickoff_angle": best[1],
+            "pitch_rate_deg_s": best[2],
             "final_altitude": optimum.final_altitude,
             "final_velocity": optimum.final_velocity,
             "final_horizontal_velocity": optimum.final_horizontal_velocity,
@@ -237,10 +333,11 @@ def optimize_gravity_turn(
             "max_acceleration_g": optimum.max_acceleration,
             "burn_time": optimum.burn_time,
             "constraints_satisfied": constraints_satisfied,
+            "targets_met": targets_met,
             "model": "planar_3dof_powered_ascent",
         },
-        iterations=result.nit if hasattr(result, "nit") else len(history),
-        message=result.message if hasattr(result, "message") else "Optimization complete",
+        iterations=len(history),
+        message=message,
         convergence_history=history,
     )
 
@@ -268,12 +365,9 @@ def _evaluate_gravity_turn(
     max_acceleration = 0.0
     min_altitude = 0.0
 
-    def thrust_angle(elapsed: float, altitude: float) -> float:
-        nonlocal kickoff_time
-        if altitude < kickoff_altitude:
-            return np.pi / 2.0
+    def thrust_angle(elapsed: float) -> float:
         if kickoff_time is None:
-            kickoff_time = elapsed
+            return np.pi / 2.0
         degrees = 90.0 - kickoff_angle_deg - pitch_rate_deg_s * (elapsed - kickoff_time)
         return np.radians(np.clip(degrees, 0.0, 90.0))
 
@@ -299,12 +393,19 @@ def _evaluate_gravity_turn(
     # Classical RK4; the commanded pitch angle is held over each step.
     while time < burn_time - 1e-12:
         step = min(integration_step, burn_time - time)
-        angle = thrust_angle(time, state[1])
+        angle = thrust_angle(time)
+        altitude_before = state[1]
         k1 = derivative(state, angle)
         k2 = derivative(state + 0.5 * step * k1, angle)
         k3 = derivative(state + 0.5 * step * k2, angle)
         k4 = derivative(state + step * k3, angle)
         state += step / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+        if kickoff_time is None and state[1] >= kickoff_altitude:
+            # Place the kick where the altitude was crossed inside this step, so the
+            # result varies continuously with the kick altitude
+            climbed = state[1] - altitude_before
+            fraction = (kickoff_altitude - altitude_before) / climbed if climbed > 0.0 else 1.0
+            kickoff_time = time + step * float(np.clip(fraction, 0.0, 1.0))
         time += step
         speed = float(np.hypot(state[2], state[3]))
         density = atmosphere_properties(max(0.0, state[1]))[2]
@@ -414,6 +515,103 @@ def optimize_nozzle_expansion_ratio(
     )
 
 
+def optimize_expansion_ratio(
+    inputs,
+    low_ambient_pressure: float,
+    weight_vacuum: float = 0.7,
+    area_ratio_range: tuple[float, float] = (2.0, 300.0),
+    database=None,
+) -> OptimizationResult:
+    """Area ratio that maximises a weighted thrust coefficient of an engine.
+
+    Uses the model of :func:`ensim.core.engine.analyze_engine`: the chamber
+    equilibrium of ``inputs`` is solved once and the frozen nozzle is expanded
+    to each trial area ratio, with the divergence loss and ``eta_cf`` applied.
+    The objective is ``weight_vacuum * Cf(0) + (1 - weight_vacuum) *
+    Cf(low_ambient_pressure)``.
+
+    The nozzle is assumed to flow full. An over-expanded nozzle separates when
+    the exit pressure falls to roughly 0.25 to 0.4 of the ambient pressure
+    (Summerfield); ``exit_to_ambient_pressure`` is returned so that can be
+    checked.
+
+    Args:
+        inputs: :class:`~ensim.core.engine.EngineInputs`; its own expansion
+            ratio is ignored.
+        low_ambient_pressure: Ambient pressure at the lower end of the
+            operating range, Pa.
+        weight_vacuum: Share of the objective given to vacuum, 0 to 1.
+        area_ratio_range: Search interval for Ae/At.
+        database: Species data; the packaged NASA Glenn set by default.
+    """
+    from dataclasses import replace
+
+    from ensim.core.engine import _performance, analyze_engine
+    from ensim.core.frozen_flow import frozen_nozzle
+
+    if low_ambient_pressure < 0.0:
+        raise ValueError("Ambient pressure cannot be negative")
+    if not 0.0 <= weight_vacuum <= 1.0:
+        raise ValueError("The vacuum weight must lie between zero and one")
+    low, high = area_ratio_range
+    if not 1.0 < low < high:
+        raise ValueError("The area ratio range is invalid")
+    if database is None:
+        from ensim.utils.nasa_parser import load_default_database
+
+        database = load_default_database()
+    equilibrium = analyze_engine(replace(inputs, ambient_pressure=0.0), database).equilibrium
+
+    history: list[float] = []
+
+    def evaluate(area_ratio: float):
+        point = replace(inputs, expansion_ratio=float(area_ratio), ambient_pressure=0.0)
+        nozzle = frozen_nozzle(equilibrium, database, float(area_ratio))
+        vacuum = _performance(point, nozzle, 0.0)
+        ambient = _performance(point, nozzle, low_ambient_pressure)
+        return vacuum, ambient
+
+    def objective(area_ratio: float) -> float:
+        vacuum, ambient = evaluate(area_ratio)
+        weighted = weight_vacuum * vacuum.c_f + (1.0 - weight_vacuum) * ambient.c_f
+        history.append(weighted)
+        return -weighted
+
+    result = minimize_scalar(
+        objective, bounds=(low, high), method="bounded", options={"maxiter": 100, "xatol": 0.01}
+    )
+    best = float(result.x)
+    vacuum, ambient = evaluate(best)
+    at_bound = min(best - low, high - best) < 0.02 * (high - low) / 100.0 + 0.05
+    message = f"Area ratio {best:.2f}"
+    if at_bound:
+        message += "; the optimum lies at the edge of the search range"
+    ratio = vacuum.exit_pressure / low_ambient_pressure if low_ambient_pressure > 0.0 else None
+    if ratio is not None and ratio < 0.4:
+        message += (
+            f"; exit pressure is {ratio:.2f} of the ambient pressure at the lower "
+            "altitude, where the flow is likely to separate"
+        )
+    return OptimizationResult(
+        success=bool(getattr(result, "success", True)),
+        optimal_value=-float(result.fun),
+        optimal_params={
+            "area_ratio": best,
+            "exit_mach": vacuum.exit_mach,
+            "exit_pressure": vacuum.exit_pressure,
+            "exit_to_ambient_pressure": ratio,
+            "thrust_coefficient_vacuum": vacuum.c_f,
+            "thrust_coefficient_low": ambient.c_f,
+            "isp_vacuum": vacuum.isp,
+            "isp_low": ambient.isp,
+            "model": "analyze_engine",
+        },
+        iterations=len(history),
+        message=message + ".",
+        convergence_history=history,
+    )
+
+
 # Multi-Stage Mass Optimization
 def optimize_stage_mass_allocation(
     total_propellant: float,
@@ -515,7 +713,11 @@ def optimize_stage_mass_allocation(
             "model": "ideal_impulsive_rocket_equation",
         },
         iterations=result.nit,
-        message=result.message,
+        message=(
+            f"Best split gives {-result.fun:.0f} m/s."
+            if result.success
+            else f"The search stopped early: {result.message}"
+        ),
         convergence_history=history,
     )
 
@@ -616,16 +818,24 @@ def optimize_engine_parameters(
         x0=np.array([np.mean(bounds[0]), np.mean(bounds[1])]),
         method="Nelder-Mead",
         bounds=bounds,
-        options={"maxiter": 35, "xatol": 2e-3, "fatol": 1e-8},
+        options={"maxiter": 120, "xatol": 5e-3, "fatol": 1e-9},
     )
 
     pressure_mpa, of_opt = result.x
     Pc_opt = pressure_mpa * 1e6
     equilibrium, performance = evaluate(pressure_mpa, of_opt)
     A_t = target_thrust / (Pc_opt * performance.c_f)
+    isp_met = abs(performance.isp - target_isp) <= 1e-3 * target_isp
+    if isp_met:
+        message = f"Target Isp met at {Pc_opt / 1e5:.1f} bar and O/F {of_opt:.2f}."
+    else:
+        message = (
+            f"The target Isp of {target_isp:.1f} s is out of reach inside these bounds; "
+            f"the best is {performance.isp:.1f} s at {Pc_opt / 1e5:.1f} bar and O/F {of_opt:.2f}."
+        )
 
     return OptimizationResult(
-        success=result.success,
+        success=bool(result.success),
         optimal_value=result.fun,
         optimal_params={
             "chamber_pressure": Pc_opt,
@@ -643,11 +853,12 @@ def optimize_engine_parameters(
             "enthalpy_error": equilibrium.enthalpy_error,
             "expansion_ratio": expansion_ratio,
             "ambient_pressure": ambient_pressure,
+            "target_isp_met": isp_met,
             "model": "analyze_engine",
             "pressure_regularization_weight": 1e-4,
         },
         iterations=result.nit if hasattr(result, "nit") else len(history),
-        message="Engine optimization complete",
+        message=message,
         convergence_history=history,
     )
 

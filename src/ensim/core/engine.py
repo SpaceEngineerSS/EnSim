@@ -90,6 +90,19 @@ class EngineResult:
     def molecular_weight(self) -> float:
         return self.equilibrium.mean_molecular_weight
 
+    @property
+    def effective_exit_area(self) -> float | None:
+        """Area that turns back pressure into thrust loss, m²: F(pa) = F_vac - pa * A.
+
+        The nozzle efficiency scales the whole thrust coefficient, pressure
+        term included, so this is ``eta_cf * A_t * eps`` and not the
+        geometric exit area. None without a throat area.
+        """
+        inputs = self.inputs
+        if inputs.throat_area is None:
+            return None
+        return inputs.eta_cf * inputs.throat_area * inputs.expansion_ratio
+
     def performance_at(self, ambient_pressure: float) -> PerformanceResult | None:
         """Performance at another back pressure; None if the flow cannot stay choked."""
         if self.nozzle is None:

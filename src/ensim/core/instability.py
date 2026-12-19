@@ -48,7 +48,8 @@ class AcousticMode:
         elif self.mode_type == ModeType.TANGENTIAL:
             return f"{self.mode_indices[0]}T"
         elif self.mode_type == ModeType.RADIAL:
-            return f"{self.mode_indices[0]}R"
+            # Indices are (m, n) with m = 0 for a radial mode; the order is n
+            return f"{self.mode_indices[1]}R"
         else:
             return f"{self.mode_indices[0]}T{self.mode_indices[1]}R"
 
@@ -188,7 +189,7 @@ def calculate_longitudinal_modes(
             mode_indices=(n,),
             frequency=frequency,
             wavelength=wavelength,
-            description=f"{n}L - {n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'} Longitudinal",
+            description=f"{n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'} longitudinal",
         )
         modes.append(mode)
 

@@ -158,3 +158,29 @@ def test_canopy_fill_time_limits_opening_load():
     instant = _flight(**common, main_deploy_altitude_m=150.0, parachute_fill_time=0.0)
     gradual = _flight(**common, main_deploy_altitude_m=150.0, parachute_fill_time=1.5)
     assert gradual.max_acceleration < instant.max_acceleration
+
+
+def test_site_altitude_thins_the_air_in_the_flat_earth_model():
+    # 3000 m pad: about 26 % less density, so less drag and a higher apogee
+    sea = _flight(max_time=120.0)
+    high = _flight(max_time=120.0, launch_altitude_m=3000.0)
+    assert high.apogee_altitude > 1.02 * sea.apogee_altitude
+    # One second in, the speeds are nearly equal, so q follows the density ratio
+    assert high.dynamic_pressure[100] < 0.85 * sea.dynamic_pressure[100]
+    assert high.launch_altitude_m == 3000.0
+    assert high.position_z[0] == pytest.approx(0.0)  # heights stay relative to the pad
+
+
+def test_back_pressure_loss_uses_the_local_pressure_at_the_pad():
+    from ensim.core.mission import atmosphere_properties
+
+    area = 2e-3
+    for altitude in (0.0, 2000.0):
+        flight = _flight(exit_area=area, launch_altitude_m=altitude, max_time=1.0)
+        expected = 1500.0 - atmosphere_properties(altitude)[1] * area
+        assert flight.thrust[1] == pytest.approx(expected, rel=2e-3)
+
+
+def test_invalid_site_altitude_is_rejected():
+    with pytest.raises(Exception, match="Launch altitude"):
+        _flight(launch_altitude_m=float("nan"))

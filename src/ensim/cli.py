@@ -128,30 +128,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     if args.flight:
         from ensim.core.flight_6dof import simulate_flight_6dof
+        from ensim.core.project_manager import flight_arguments
 
+        # The same arguments the desktop application flies the project with
         rocket = project.build_rocket()
-        recovery = data.recovery
-        environment = data.environment
-        mdot = result.vacuum.mass_flow_rate
-        burn_time = rocket.engine.propellant_mass / mdot
         flight = simulate_flight_6dof(
-            rocket,
-            thrust_vac=result.vacuum.thrust,
-            isp_vac=result.vacuum.isp,
-            burn_time=burn_time,
-            exit_area=inputs.throat_area * inputs.expansion_ratio,
-            launch_angle_deg=environment.launch_angle,
-            rail_length=environment.rail_length,
-            wind_speed=environment.wind_speed,
-            wind_direction_deg=environment.wind_direction,
-            chute_diameter=recovery.main_diameter,
-            chute_cd=recovery.main_cd,
-            deploy_at_apogee=not recovery.dual_deploy,
-            main_deploy_altitude_m=recovery.main_deploy_altitude,
-            drogue_diameter=recovery.drogue_diameter if recovery.dual_deploy else 0.0,
-            drogue_cd=recovery.drogue_cd,
-            max_time=args.max_time,
-            nozzle_exit_pressure=result.vacuum.exit_pressure,
+            **flight_arguments(data, rocket, result), max_time=args.max_time
         )
         summary = {
             "apogee_m": flight.apogee_altitude,

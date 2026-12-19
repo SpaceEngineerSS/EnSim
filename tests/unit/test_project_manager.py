@@ -115,3 +115,114 @@ def test_v3_ambient_label_becomes_a_pressure(tmp_path):
         encoding="utf-8",
     )
     assert ProjectManager().load(path).engine.ambient_pressure_bar == pytest.approx(1.01)
+
+
+def test_flight_arguments_match_the_engine_at_every_back_pressure():
+    from ensim.core.constants import P_ATM
+    from ensim.core.engine import EngineInputs, analyze_engine
+    from ensim.core.project_manager import flight_arguments
+
+    project = ProjectManager()
+    data = project.load(EXAMPLES / "kerolox_sounding_rocket.ensim")
+    data.environment.launch_azimuth = 40.0
+    data.environment.launch_altitude = 1200.0
+    engine = data.engine
+    result = analyze_engine(
+        EngineInputs(
+            engine.fuel,
+            engine.oxidizer,
+            engine.of_ratio,
+            engine.chamber_pressure_bar * 1e5,
+            engine.expansion_ratio,
+            throat_area=engine.throat_area_cm2 * 1e-4,
+            eta_cstar=engine.eta_cstar,
+            eta_cf=engine.eta_cf,
+            nozzle_half_angle_deg=engine.alpha_deg,
+        )
+    )
+    arguments = flight_arguments(data, project.build_rocket(), result)
+
+    # The flight model's thrust law F_vac - pa * A reproduces the engine's sea-level thrust
+    flown = arguments["thrust_vac"] - P_ATM * arguments["exit_area"]
+    assert flown == pytest.approx(result.sea_level.thrust, rel=1e-9)
+    assert arguments["exit_area"] < engine.throat_area_cm2 * 1e-4 * engine.expansion_ratio
+    assert arguments["launch_azimuth_deg"] == 40.0
+    assert arguments["launch_altitude_m"] == 1200.0
+    assert arguments["burn_time"] == pytest.approx(
+        project.build_rocket().engine.propellant_mass / result.vacuum.mass_flow_rate
+    )
+
+
+def test_flight_arguments_need_a_throat_area():
+    from ensim.core.engine import EngineInputs, analyze_engine
+    from ensim.core.project_manager import flight_arguments
+
+    project = ProjectManager()
+    result = analyze_engine(EngineInputs("LH2", "LOX", 6.0, 70e5, 40.0))
+    with pytest.raises(ValueError, match="throat area"):
+        flight_arguments(project.data, project.build_rocket(), result)
+
+
+def _example() -> dict:
+    path = Path(__file__).parents[2] / "src/ensim/examples/kerolox_sounding_rocket.ensim"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value", "expected"),
+    [
+        ("engine", "of_ratio", "abc", "engine.of_ratio must be a number"),
+        ("engine", "of_ratio", None, "engine.of_ratio must be a number"),
+        ("engine", "of_ratio", True, "engine.of_ratio must be a number"),
+        ("engine", "chamber_pressure_bar", -1.0, "greater than 0; the file has -1"),
+        ("engine", "expansion_ratio", 1.0, "engine.expansion_ratio must be greater than 1"),
+        ("engine", "eta_cf", 1.2, "engine.eta_cf must be between 0 and 1"),
+        ("engine", "eta_cstar", 0.0, "engine.eta_cstar must be between 0 and 1, above 0"),
+        ("engine", "fuel", "", "engine.fuel must be a non-empty text"),
+        ("engine", "fuel", 5, "engine.fuel must be a non-empty text"),
+        ("rocket", "body_diameter", 0.0, "rocket.body_diameter must be greater than 0"),
+        ("rocket", "nose_mass", -0.1, "rocket.nose_mass must be at least 0"),
+        ("rocket", "fin_count", 3.5, "rocket.fin_count must be a whole number"),
+        ("rocket", "nose_shape", "pointy", "rocket.nose_shape must be one of"),
+        ("recovery", "dual_deploy", "yes", "recovery.dual_deploy must be true or false"),
+        ("recovery", "main_cd", float("nan"), "recovery.main_cd must be a finite number"),
+        ("environment", "launch_angle", 95.0, "environment.launch_angle must be between 0 and 90"),
+        ("environment", "launch_altitude", -900.0, "environment.launch_altitude must be at least"),
+    ],
+)
+def test_bad_values_are_refused_on_load_with_the_field_named(
+    tmp_path, section, key, value, expected
+):
+    raw = _example()
+    raw[section][key] = value
+    path = tmp_path / "bad.ensim"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ProjectFileError, match=expected):
+        ProjectManager().load(path)
+
+
+def test_whole_numbers_and_integers_are_accepted_for_each_other(tmp_path):
+    raw = _example()
+    raw["rocket"]["fin_count"] = 3.0
+    raw["engine"]["chamber_pressure_bar"] = 30
+    raw["results"] = {"isp_vacuum": "n/a", "thrust": float("nan"), "apogee": 1200}
+    raw["meta"]["version"] = 4
+    path = tmp_path / "ok.ensim"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    data = ProjectManager().load(path)
+    assert data.rocket.fin_count == 3 and isinstance(data.rocket.fin_count, int)
+    assert data.engine.chamber_pressure_bar == 30.0
+    assert isinstance(data.engine.chamber_pressure_bar, float)
+    # Cached results that make no sense are dropped, not fatal
+    assert data.last_isp_vacuum is None and data.last_thrust is None
+    assert data.last_apogee == 1200.0
+
+
+@pytest.mark.parametrize("section", ["meta", "engine", "rocket", "recovery", "environment"])
+def test_a_section_that_is_not_an_object_is_refused(tmp_path, section):
+    raw = _example()
+    raw[section] = [1, 2]
+    path = tmp_path / "bad.ensim"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ProjectFileError, match=f"Section '{section}' must be an object"):
+        ProjectManager().load(path)

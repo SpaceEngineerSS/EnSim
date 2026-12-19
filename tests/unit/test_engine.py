@@ -61,3 +61,33 @@ def test_invalid_inputs_are_rejected(kwargs):
     values.update(kwargs)
     with pytest.raises(ValueError):
         EngineInputs("LCH4", "LOX", **values)
+
+
+@pytest.mark.parametrize(
+    ("of_ratio", "low", "high"),
+    [(0.5, 470.0, 520.0), (0.8, 760.0, 820.0)],
+)
+def test_cool_fuel_rich_chambers_converge(of_ratio, low, high):
+    """Gas-generator mixtures burn at a few hundred kelvin, where radicals all but vanish.
+
+    The window follows from an energy balance by hand: the water formed heats
+    the excess hydrogen from its 20 K liquid state.
+    """
+    result = analyze_engine(EngineInputs("LH2", "LOX", of_ratio, 30e5, 20.0))
+    assert low < result.chamber_temperature < high
+    # Only hydrogen and steam are left at these temperatures
+    assert result.composition["H2"] + result.composition["H2O"] == pytest.approx(1.0, abs=1e-6)
+    assert result.equilibrium.converged
+    assert result.equilibrium.element_balance_error < 1e-8
+    assert abs(result.equilibrium.enthalpy_error) < 1.0  # J, out of megajoules
+    # Oxygen atoms end up in water: n(H2O) / n(H2) from the mixture ratio alone
+    hydrogen, oxygen = 1.0 / 2.01588, of_ratio / 31.9988  # mol H2, mol O2 per kg of fuel
+    expected = 2.0 * oxygen / (hydrogen - 2.0 * oxygen)
+    assert result.composition["H2O"] / result.composition["H2"] == pytest.approx(expected, rel=1e-4)
+
+
+def test_flame_temperature_below_the_first_scan_point_is_found():
+    """A kerosene mixture far too rich to burn well: the root sits near 290 K."""
+    result = analyze_engine(EngineInputs("RP-1", "N2O", 0.5, 250e5, 60.0))
+    assert 250.0 < result.chamber_temperature < 350.0
+    assert result.equilibrium.converged
