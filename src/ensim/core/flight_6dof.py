@@ -475,8 +475,9 @@ _P_CP_FINS = 20  # m from nose
 _P_FIN_DELTA = 21  # rad, fin incidence error in the body x-z plane
 _P_EXIT_PRESSURE = 22  # Pa, <= 0 when unknown
 _P_REF_DIAMETER = 23  # m
-_P_POWERED = 24  # 1.0 while the engine burns; the integrator switches it between steps
-_P_SIZE = 25
+_P_DAMPING = 24  # 1.0 to include pitch and yaw damping
+_P_POWERED = 25  # 1.0 while the engine burns; the integrator switches it between steps
+_P_SIZE = 26
 
 _WIND_REFERENCE_HEIGHT = 10.0  # m, anemometer height for the surface wind
 _WIND_SHEAR_EXPONENT = 1.0 / 7.0  # neutral-stability power law
@@ -610,6 +611,28 @@ def _flight_evaluate(
             fin_force = np.array([0.0, 0.0, -qbar * p[_P_AREF] * p[_P_CN_FINS] * p[_P_FIN_DELTA]])
             force_body += fin_force
             moment_body += calculate_aerodynamic_moment(p[_P_CP_FINS], cg, fin_force)
+
+    # Pitch and yaw damping. A surface at distance d from the CG moves sideways
+    # at omega d when the vehicle rotates, which changes its angle of attack by
+    # omega d / V; the extra normal force acts on the same arm d and opposes
+    # the rotation. The exhaust does the same: it leaves the nozzle carrying
+    # the sideways speed of the exit plane.
+    if p[_P_DAMPING] > 0.5:
+        damping = 0.0
+        if speed_rel > 1e-6:
+            cn_fins = p[_P_CN_FINS]
+            cn_body = p[_P_CN_ALPHA] - cn_fins
+            arm_fins = p[_P_CP_FINS] - cg
+            lever = cn_fins * arm_fins * arm_fins
+            if cn_body > 1e-12:
+                arm_body = (p[_P_CN_ALPHA] * p[_P_CP] - cn_fins * p[_P_CP_FINS]) / cn_body - cg
+                lever += cn_body * arm_body * arm_body
+            damping += 0.5 * density * speed_rel * p[_P_AREF] * lever
+        if burning:
+            arm_exit = p[_P_LENGTH] - cg
+            damping += p[_P_MDOT] * arm_exit * arm_exit
+        moment_body[1] -= damping * omega[1]
+        moment_body[2] -= damping * omega[2]
 
     # Derivatives
     deriv[0:3] = v
@@ -769,6 +792,7 @@ def _pack_parameters(
     launch_altitude_m: float,
     fin_misalignment_deg: float,
     nozzle_exit_pressure: float | None,
+    pitch_damping: bool = True,
 ) -> np.ndarray:
     cp_total, cn_total, components = calculate_total_cp(rocket)
     p = np.zeros(_P_SIZE)
@@ -795,6 +819,7 @@ def _pack_parameters(
     p[_P_FIN_DELTA] = np.radians(fin_misalignment_deg)
     p[_P_EXIT_PRESSURE] = nozzle_exit_pressure if nozzle_exit_pressure else 0.0
     p[_P_REF_DIAMETER] = rocket.reference_diameter
+    p[_P_DAMPING] = 1.0 if pitch_damping else 0.0
     return p
 
 
@@ -835,6 +860,7 @@ def simulate_flight_6dof(
     progress: Callable[[float], None] | None = None,
     drogue_cd: float = 1.2,
     parachute_fill_time: float = 1.0,
+    pitch_damping: bool = True,
 ) -> FlightResult6DOF:
     """Simulate a single-stage flight with 6-DOF rigid-body dynamics.
 
@@ -887,6 +913,9 @@ def simulate_flight_6dof(
         main_deploy_altitude_m: Height above the pad for a delayed deployment.
         wind_profile_top_m: The 1/7 power-law wind profile grows up to this
             height and stays constant above it.
+        pitch_damping: Include aerodynamic and jet damping of pitch and yaw
+            rates. Off reproduces 4.0, whose only damping was the heave
+            coupling of the normal force.
         cancel: Optional callable polled once per step; return True to stop.
         progress: Optional callable receiving t / max_time every 200 steps.
 
@@ -955,6 +984,7 @@ def simulate_flight_6dof(
         launch_altitude_m=launch_altitude_m,
         fin_misalignment_deg=fin_misalignment_deg,
         nozzle_exit_pressure=nozzle_exit_pressure,
+        pitch_damping=pitch_damping,
     )
     chute_cda = chute_cd * np.pi * (0.5 * chute_diameter) ** 2
     drogue_cda = drogue_cd * np.pi * (0.5 * drogue_diameter) ** 2

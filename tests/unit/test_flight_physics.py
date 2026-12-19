@@ -218,6 +218,112 @@ def test_a_launch_from_the_pole_flies_like_one_next_to_it(latitude):
     assert at_pole == pytest.approx(apogee(latitude * 89.99 / 90.0), rel=1e-4)
 
 
+def _kernel_pitch_acceleration(burning: bool, damping: bool, rate: float = 0.3):
+    """Pitch acceleration of the default rocket flying straight at 150 m/s, 1 km up."""
+    from ensim.core.aero import calculate_total_cp
+    from ensim.core.flight_6dof import (
+        _P_DAMPING,
+        _P_POWERED,
+        _flight_evaluate,
+        _pack_parameters,
+        calculate_inertia_principal,
+    )
+    from ensim.core.mission import atmosphere_properties
+
+    rocket = create_default_rocket()
+    mdot = 0.4
+    p = _pack_parameters(
+        rocket,
+        thrust_vac=1500.0,
+        throttle=1.0,
+        exit_area=0.0,
+        burn_time=10.0,
+        mdot=mdot,
+        cd_factor=1.0,
+        wind_speed=0.0,
+        wind_direction_deg=0.0,
+        wind_profile_top_m=1000.0,
+        use_wgs84=False,
+        launch_altitude_m=0.0,
+        fin_misalignment_deg=0.0,
+        nozzle_exit_pressure=None,
+        pitch_damping=damping,
+    )
+    assert p[_P_DAMPING] == (1.0 if damping else 0.0)
+    speed, propellant = 150.0, 2.0
+    y = np.zeros(14)
+    y[2] = 1000.0
+    y[3] = speed  # along the body axis: no angle of attack, no restoring moment
+    y[6] = 1.0
+    y[11] = rate
+    y[13] = propellant
+    p[_P_POWERED] = 1.0 if burning else 0.0
+    deriv, _ = _flight_evaluate(1.0, y, p, np.zeros(3), np.eye(3))
+
+    # The same coefficient written out from the Barrowman components
+    cp_total, cn_total, parts = calculate_total_cp(rocket)
+    mass = rocket.dry_mass + propellant
+    cg = (
+        rocket.dry_mass * rocket.get_cg_from_propellant(0.0) + propellant * rocket.engine.position
+    ) / mass
+    cn_fins, cp_fins = parts["cn_fins"], parts["cp_fins"]
+    cn_body = cn_total - cn_fins
+    cp_body = (cn_total * cp_total - cn_fins * cp_fins) / cn_body
+    density = atmosphere_properties(1000.0)[2]
+    aerodynamic = (
+        0.5
+        * density
+        * speed
+        * rocket.reference_area
+        * (cn_body * (cp_body - cg) ** 2 + cn_fins * (cp_fins - cg) ** 2)
+    )
+    jet = mdot * (rocket.total_length - cg) ** 2 if burning else 0.0
+    inertia = calculate_inertia_principal(
+        mass, rocket.total_length, 0.5 * rocket.reference_diameter
+    )
+    return deriv[11], -(aerodynamic + jet) * rate / inertia[1], aerodynamic, jet
+
+
+@pytest.mark.parametrize("burning", [False, True])
+def test_pitch_damping_is_the_barrowman_sum_plus_jet_damping(burning):
+    actual, expected, aerodynamic, jet = _kernel_pitch_acceleration(burning, damping=True)
+    assert actual == pytest.approx(expected, rel=1e-9)
+    assert actual < 0.0 and aerodynamic > 0.0
+    assert (jet > 0.0) == burning
+    # Without the switch a pure pitch rate at zero angle of attack is left alone
+    assert _kernel_pitch_acceleration(burning, damping=False)[0] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_damping_leaves_a_vertical_flight_alone_and_calms_a_windy_one():
+    def fly(damping: bool, **options):
+        return simulate_flight_6dof(
+            create_default_rocket(),
+            thrust_vac=1500.0,
+            isp_vac=250.0,
+            burn_time=4.0,
+            pitch_damping=damping,
+            max_time=40.0,
+            **options,
+        )
+
+    # No rotation, nothing to damp
+    still = [fly(d, launch_angle_deg=90.0).apogee_altitude for d in (False, True)]
+    assert still[1] == pytest.approx(still[0], rel=1e-9)
+
+    windy = [
+        fly(d, launch_angle_deg=88.0, wind_speed=6.0, wind_direction_deg=90.0)
+        for d in (False, True)
+    ]
+
+    def swing(flight) -> float:
+        """Mean absolute pitch and yaw rate during the first seconds off the rail."""
+        window = (flight.time > 0.5) & (flight.time < 4.0)
+        rates = np.hypot(flight.omega_y[window], flight.omega_z[window])
+        return float(np.mean(rates))
+
+    assert swing(windy[1]) < 0.9 * swing(windy[0])
+
+
 def test_fixed_steps_deliver_the_whole_impulse_up_to_burnout():
     """The last powered step used to lose a sixth of its impulse.
 

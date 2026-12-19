@@ -82,6 +82,21 @@ Standard Atmosphere 1976:
   $\mathbf M=(\mathbf x_{cg}-\mathbf x_{cp})\times\mathbf F_N$.
 - **Fin misalignment** adds a small constant normal force at the fins'
   centre of pressure, a trim moment that bends the trajectory slightly.
+- **Pitch and yaw damping.** A surface at distance $x_i-x_{cg}$ from the
+  centre of gravity moves sideways at $\omega\,(x_i-x_{cg})$ when the vehicle
+  rotates. That changes its angle of attack by $\omega\,(x_i-x_{cg})/V$, and
+  the extra normal force acts on the same arm, against the rotation. The
+  exhaust adds jet damping: it leaves carrying the sideways speed of the
+  nozzle exit at $x_e$. Together
+
+    $$
+    M_\text{damp}=-\left[\tfrac12\rho V A_\text{ref}\sum_i C_{N\alpha,i}\,(x_i-x_{cg})^2
+    +\dot m\,(x_e-x_{cg})^2\right]\omega ,
+    $$
+
+    with the sum over the nose-and-body group and the fin set, each at its own
+    centre of pressure (Mandell, Caporaso and Bengen). Roll is not damped, and
+    nothing in the model drives it.
 
 $C_D$ does not change with Mach number. For transonic flights, use the
 average of the drag curve over the speeds the vehicle spends most time at,
@@ -132,6 +147,9 @@ flown in six degrees of freedom.
   3rd ed., AIAA, 2014.
 - J. S. Barrowman and J. A. Barrowman, *The Theoretical Prediction of the
   Center of Pressure*, NARAM-8, 1966.
+- G. K. Mandell, G. J. Caporaso and W. P. Bengen, *Topics in Advanced Model
+  Rocketry*, MIT Press, 1973 (corrective, aerodynamic damping and jet damping
+  moments).
 - *U.S. Standard Atmosphere, 1976*, NOAA/NASA/USAF.
 - E. B. Jackson et al., *Assessment of Flight Simulation Accuracy and
   Consistency*, NASA/TM-2015-218675.

@@ -60,8 +60,8 @@ A converged answer is not a safe design.
   guidance and control.
 - Constant axial drag coefficient; it does not vary with Mach or Reynolds number.
 - Barrowman normal force and centre of pressure, valid at small angles of
-  attack. No pitch damping derivative is modelled, so oscillations after a gust
-  decay more slowly than in reality.
+  attack. Pitch and yaw damping use the same subsonic normal-force
+  derivatives; roll is neither driven nor damped.
 - Moments of inertia of a uniform cylinder.
 - US Standard Atmosphere 1976 up to 86 km. Above, the temperature is held and
   pressure decays exponentially from the 86 km value, which keeps drag

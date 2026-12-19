@@ -4,6 +4,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Physics
+
+- Pitch and yaw damping in the flight model: the aerodynamic damping moment
+  from the Barrowman normal-force derivatives of body and fins, and jet
+  damping while the engine burns. Oscillations after rail exit and after gusts
+  die out faster, and a rocket leaving the rail into a crosswind turns into it
+  more slowly: the documentation's sounding-rocket example in a 4 m/s wind
+  reaches about 2 % more altitude. A vertical flight in still air is
+  unchanged. `simulate_flight_6dof(..., pitch_damping=False)` gives the 4.0
+  behaviour.
+
 ## [4.0.1] - 2026-12-19
 
 Corrections found by checking every result of the application against the
