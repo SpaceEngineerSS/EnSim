@@ -59,8 +59,10 @@ rather than returning an unconverged number.
 
 ## Coolant side: Gnielinski
 
-Coolant properties are taken at the inlet state. The hydraulic diameter comes
-from the channel width and height, and
+Density, heat capacity, conductivity and viscosity are those of the coolant at
+its own temperature and pressure at each station; see
+[coolant properties](#coolant-properties). The hydraulic diameter comes from
+the channel width and height, and
 
 $$
 Nu=\frac{(f/8)(Re-1000)Pr}{1+12.7\sqrt{f/8}\,(Pr^{2/3}-1)},\qquad f=(0.79\ln Re-1.64)^{-2}
@@ -86,15 +88,56 @@ $$
 
 The gas-side and coolant-side wall temperatures follow from $q$. Moving to the
 next station, the coolant absorbs $q$ over the wetted perimeter and the station
-length,
+length. What is carried along the channel is its enthalpy, and the temperature
+follows from it at the local pressure:
 
 $$
-\Delta T_{cool}=\frac{q\,\pi D\,\Delta x}{\dot m_c\,c_{p,c}},
+\Delta h_{cool}=\frac{q\,\pi D\,\Delta x}{\dot m_c},\qquad T_{cool}=T(h_{cool},\,p_{cool}).
 $$
 
-and loses $f\,(\Delta x/D_h)\,\tfrac12\rho v^2$ of pressure. The coolant can
-enter at the exit and run toward the injector (the usual arrangement) or the
-other way.
+That keeps the energy balance exact where the heat capacity changes quickly,
+as it does near the critical point. The pressure falls by friction and,
+because a coolant that warms expands and speeds up, by its acceleration:
+
+$$
+\Delta p=-f\,\frac{\Delta x}{D_h}\,\frac{\rho v^2}{2}-G^2\,\Delta\!\left(\frac1\rho\right),\qquad G=\frac{\dot m_c}{A}.
+$$
+
+For liquid hydrogen or methane the second term and the growth of $v$ in the
+first are several times the loss a constant density would give. The coolant
+can enter at the exit and run toward the injector (the usual arrangement) or
+the other way.
+
+## Coolant properties
+
+Liquid hydrogen, liquid oxygen, liquid methane and water have tables of
+density, heat capacity, conductivity, viscosity, enthalpy and speed of sound
+against temperature and pressure, from 0.5 to 600 bar. They are generated from
+the reference equations of state and transport correlations collected in
+CoolProp, by `scripts/generate_coolant_tables.py`; EnSim does not need
+CoolProp to run. Values between the tabulated points are linear in temperature
+and in the logarithm of pressure, which reproduces the equations to 0.2 % or
+better in the median and to about 2 % in 99 of 100 states away from the
+critical point. Close to the critical point no table of this size is accurate,
+and neither is the Gnielinski correlation.
+
+RP-1 is a mixture without an open reference equation of state. Its table is
+n-dodecane, the usual single-component surrogate, with each property scaled
+to equal RP-1's at 293 K and one atmosphere. RP-1 therefore changes with
+temperature and pressure as n-dodecane does, and has n-dodecane's critical
+point (658 K, 18.2 bar). Hydrazine and MMH have no table and keep constant
+properties at 293 K.
+
+Below its critical pressure a coolant can boil. The tables hold the liquid
+only, and the analysis stops with a message when the bulk of the coolant
+reaches its boiling point, because what follows is two-phase flow, which is
+not modelled. A channel wall hotter than the boiling point, with the bulk
+still below it, is reported as a warning. The analysis also stops when the
+coolant reaches the speed of sound in the channels, and warns above Mach 0.3,
+where the pressure loss of an incompressible flow no longer holds.
+
+`CoolingSystemDesign(property_model="constant")` keeps the properties at their
+single values for every coolant, which is what versions before 4.2 did.
 
 ## Reading the result
 
@@ -102,12 +145,14 @@ other way.
 the hottest gas-side wall temperature. *Margin to critical temperature* compares
 the coolant with its critical temperature. Both are temperature differences
 for orientation. They are not safety factors: the wall loses strength long
-before it melts, and a coolant near its critical point changes its properties
-far more than the constant-property model assumes.
+before it melts, and near the critical point of the coolant both the property
+tables and the heat-transfer correlation are at their weakest.
 
 ## Not modelled
 
-Boiling and supercritical property variation, film cooling, rough or ribbed
+Boiling, the change of properties between the bulk of the coolant and the
+channel wall, the deterioration of heat transfer near the pseudo-critical
+temperature, compressibility of the coolant flow, film cooling, rough or ribbed
 channels, curvature effects on the coolant side, manifold maldistribution,
 coking, axial conduction in the wall, radiation, and thermal stress.
 
@@ -121,3 +166,8 @@ coking, axial conduction in the wall, radiation, and thermal stress.
   Coefficients for Rocket Engines*, NASA TM X-71817, 1975.
 - Huzel and Huang, *Modern Engineering for Design of Liquid-Propellant Rocket
   Engines*, AIAA, 1992, chapter 4.
+- I. H. Bell, J. Wronski, S. Quoilin and V. Lemort, "Pure and Pseudo-pure
+  Fluid Thermophysical Property Evaluation and the Open-Source Thermophysical
+  Property Library CoolProp", *Industrial & Engineering Chemistry Research*
+  53(6), 2014 (source of the coolant tables, with the equations of state it
+  implements for parahydrogen, oxygen, methane, water and n-dodecane).

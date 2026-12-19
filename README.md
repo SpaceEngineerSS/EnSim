@@ -64,7 +64,7 @@ the [library guide](https://spaceengineerss.github.io/EnSim/library/python/).
 | Chamber | Gibbs minimisation over the NASA Glenn species set, propellants in their storage state |
 | Nozzle | Frozen or shifting-equilibrium expansion with temperature-dependent heat capacity, divergence and efficiency losses, off-design back pressure |
 | Chamber contour | Cylinder from L\*, conical convergence, 80 % bell; CSV and STL export |
-| Cooling | Bartz gas side, Gnielinski coolant side, wall temperature and pressure drop along the contour |
+| Cooling | Bartz gas side, Gnielinski coolant side with coolant properties that follow temperature and pressure, wall temperature and pressure drop along the contour |
 | Acoustics | Longitudinal, tangential and radial chamber modes; chug estimate |
 | Vehicle | Barrowman centre of pressure, stability margin through the burn, multi-stage sizing |
 | Flight | 6-DOF rigid body, RK4 or Dormand–Prince, US Standard Atmosphere 1976, wind profile, optional WGS-84/J2 rotating Earth, serial staging with dropped boosters followed to the ground, dual-deploy recovery |

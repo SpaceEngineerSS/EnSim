@@ -119,7 +119,8 @@ Unit tests in `tests/unit` cover what the check cases do not:
 
 Cooling, acoustics, optimisation and the uncertainty studies have equation-level
 tests: Bartz and Gnielinski against hand calculations, energy balance along the
-channel, Bessel-root mode frequencies, growth only when rates are given, seeded
+channel, the coolant tables against the reference equations of state at
+states a channel sees, Bessel-root mode frequencies, growth only when rates are given, seeded
 reproducibility, lognormal moments and the geometry of the confidence ellipse.
 None of these models has been compared with hardware data.
 
@@ -127,7 +128,7 @@ None of these models has been compared with hardware data.
 
 1. Wall temperatures and coolant pressure drop from a hot-fire test of a fully
    documented chamber.
-2. Shifting-equilibrium or finite-rate nozzle results across area ratios.
+2. Finite-rate nozzle results between the frozen and shifting limits.
 3. NESC case 3 or another aerodynamically coupled reference trajectory.
 4. Telemetry from a documented flight.
 5. Measured growth and damping rates for combustion stability.

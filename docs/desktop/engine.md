@@ -98,13 +98,19 @@ below 2300 means laminar coolant flow, which removes heat poorly; small engines
 need fewer, narrower channels than their size suggests. Below a few kilonewtons
 the fuel flow is often too small to cool the chamber at all, which is why small
 engines are usually film-cooled or ablative. The view above is the 100 bar
-methalox example with 1.0 × 2.5 mm channels.
+methalox example with 2 × 5 mm channels. The Reynolds number shown is the
+lowest along the channel, which is at the cold inlet.
 
-If the channels are so narrow that the coolant would lose more pressure than it
-enters with, there is no result: the page says so and suggests a higher inlet
-pressure or larger channels.
+The coolant's properties follow its temperature and pressure along the
+channel. Methane and hydrogen thin several times over as they warm, so they
+need far more channel area than their liquid density suggests, and the
+default channels are too small for a large engine. There is no result, and
+the page says why, when the coolant would lose more pressure than it enters
+with, reach the speed of sound in the channels, or boil. The remedies are in
+the message: larger channels, a higher inlet pressure or more flow.
 
 !!! warning "What the cooling model leaves out"
-    Coolant properties are constant along the channel, there is no boiling or
-    supercritical behaviour, and wall conduction is one-dimensional. Treat the
-    result as a sizing estimate. [Theory](../theory/cooling.md) has the details.
+    There is no boiling, heat transfer near the critical point is not
+    corrected, and wall conduction is one-dimensional. Hydrazine and MMH keep
+    constant properties. Treat the result as a sizing estimate.
+    [Theory](../theory/cooling.md) has the details.

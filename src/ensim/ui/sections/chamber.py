@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
 
+from ensim.core.coolant_properties import coolant_table
 from ensim.core.cooling import (
     COOLANT_DATABASE,
     COOLING_MATERIALS,
@@ -204,12 +205,9 @@ class CoolingView(QWidget):
         self.m_dt.set_value(float(coolant_t.max() - coolant_t.min()))
         self.m_dp.set_value(float(coolant_p.max() - coolant_p.min()))
         props = COOLANT_DATABASE[design.coolant]
-        reynolds = (
-            props.density
-            * results[0].coolant_velocity
-            * design.channels.hydraulic_diameter
-            / props.dynamic_viscosity
-        )
+        table = coolant_table(design.coolant.name)
+        # The lowest along the channel: a cold, viscous inlet is where it is laminar
+        reynolds = min(r.coolant_reynolds for r in results)
         self.m_re.set_value(float(reynolds))
         warnings = []
         if wall.max() > design.wall_melting_point:
@@ -218,15 +216,36 @@ class CoolingView(QWidget):
             warnings.append(
                 "the coolant flow is laminar (Re < 2300); use fewer or smaller channels"
             )
-        if coolant_t.max() > props.critical_temp and coolant_p.min() < props.critical_pressure:
-            warnings.append(
-                "the coolant passes its critical temperature below critical pressure (boiling)"
-            )
+        if table is None:
+            if coolant_t.max() > props.critical_temp and coolant_p.min() < props.critical_pressure:
+                warnings.append(
+                    "the coolant passes its critical temperature below critical pressure (boiling)"
+                )
+        else:
+            boiling = [table.saturation_temperature(r.coolant_pressure) for r in results]
+            if any(
+                limit is not None and r.wall_temp_coolant_side > limit
+                for r, limit in zip(results, boiling, strict=True)
+            ):
+                warnings.append(
+                    "the channel wall is above the coolant's boiling point; boiling at the "
+                    "wall is not modelled"
+                )
+            mach = max(r.coolant_mach for r in results)
+            if mach > 0.3:
+                warnings.append(
+                    f"the coolant reaches Mach {mach:.2f} in the channels, where the "
+                    "pressure loss of an incompressible flow no longer holds"
+                )
         self.note.setObjectName("Warn" if warnings else "Hint")
+        if table is None:
+            model = "Single-phase coolant with constant properties"
+        else:
+            model = "Single-phase coolant; properties follow its temperature and pressure"
         self.note.setText(
             ("Check: " + "; ".join(warnings) + ".")
             if warnings
-            else "Single-phase coolant with constant properties; Bartz gas side, Gnielinski coolant side."
+            else f"{model}; Bartz gas side, Gnielinski coolant side."
         )
         self.note.style().polish(self.note)
         self.workspace.results["cooling"] = self._results

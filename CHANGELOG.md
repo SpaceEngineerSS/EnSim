@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-19
+
 ### Physics
 
 - Shifting-equilibrium nozzle. The engine can now keep the gas in chemical
@@ -24,6 +26,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   each dropped booster is followed to the ground as a point mass. In a
   drag-free vertical flight the speed at the last burnout matches the rocket
   equation to 0.02 %. Single-stage flights are unchanged to the last bit.
+
+- Coolant properties follow temperature and pressure. Regenerative cooling
+  now takes density, heat capacity, conductivity and viscosity from tables
+  for hydrogen, oxygen, methane and water, generated from reference equations
+  of state, and for RP-1 from n-dodecane scaled to RP-1 at room temperature.
+  The coolant's enthalpy is carried along the channel, so the energy balance
+  holds where the heat capacity changes quickly, and the pressure loss
+  includes the acceleration of a coolant that expands. Cooling results change,
+  most for hydrogen and methane, whose pressure loss was several times too
+  low. The analysis stops with a message when the coolant would boil or reach
+  the speed of sound. `property_model="constant"` gives the old behaviour.
+
+### Fixed
+
+- Liquid oxygen as a coolant had the heat capacity of the gas, 920 J/(kg K),
+  in place of the liquid's 1699 J/(kg K), so its temperature rise was almost
+  twice too large.
 
 ### Added
 
@@ -369,7 +388,8 @@ results differ: see [Moving to 4.0](https://spaceengineerss.github.io/EnSim/migr
 - Initial open-source release with thermochemistry, ideal nozzle performance,
   PyQt6 interface, plotting and project export.
 
-[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.1...v4.1.0
 [4.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v3.0.1...v4.0.0

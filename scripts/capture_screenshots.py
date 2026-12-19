@@ -122,9 +122,11 @@ def main() -> int:
     window.run_current()
     tab(engine, "Cooling")
     cooling = engine.cooling.widget
-    cooling.width.set_value_si(1.0e-3)
-    cooling.height.set_value_si(2.5e-3)
-    cooling.inlet_p_ratio.set_value_si(2.0)  # keeps the methane above its critical pressure
+    # Wide enough that the methane, which thins fourfold as it warms, stays
+    # well below the speed of sound, and above its critical pressure throughout
+    cooling.width.set_value_si(2.0e-3)
+    cooling.height.set_value_si(5.0e-3)
+    cooling.inlet_p_ratio.set_value_si(1.5)
     cooling.engine_changed()
     cooling.run()
     capture("engine_cooling")

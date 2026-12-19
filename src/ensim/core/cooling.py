@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 from ensim.utils.numba_support import jit
 
 from .constants import NASA_R
+from .coolant_properties import coolant_table
 from .propulsion import mach_from_area_ratio
 from .types import CalculationError
 
@@ -75,7 +76,9 @@ class CoolantProperties:
     reference_inlet_temperature: float = 293.15
 
 
-# Coolant property database (at typical operating conditions)
+# Constant coolant properties: the saturated liquid at one atmosphere for the
+# cryogens, room temperature for the others. Coolants with a table in
+# ``coolant_properties`` use these only when asked for constant properties.
 COOLANT_DATABASE: dict[CoolantType, CoolantProperties] = {
     CoolantType.RP1: CoolantProperties(
         density=820.0,
@@ -99,7 +102,8 @@ COOLANT_DATABASE: dict[CoolantType, CoolantProperties] = {
     ),
     CoolantType.LOX: CoolantProperties(
         density=1141.0,
-        specific_heat=920.0,
+        # Saturated liquid at 1 atm. Up to 4.1 this was 920, the heat capacity of the gas.
+        specific_heat=1699.0,
         thermal_conductivity=0.15,
         dynamic_viscosity=1.9e-4,
         boiling_point=90.2,
@@ -213,6 +217,10 @@ class ThermalAnalysisResult:
     coolant_pressure: float  # Coolant pressure (Pa)
     margin_to_melting: float  # Difference from nominal wall melting point (K)
     margin_to_critical_temperature: float  # Difference from coolant critical T (K)
+    coolant_reynolds: float = 0.0  # Channel Reynolds number at this station
+    coolant_htc: float = 0.0  # Coolant-side heat transfer coefficient (W/(m²·K))
+    coolant_density: float = 0.0  # kg/m³
+    coolant_mach: float = 0.0  # Velocity over the speed of sound; 0 without a property table
 
 
 @dataclass
@@ -242,6 +250,10 @@ class CoolingSystemDesign:
     wall_thermal_conductivity: float  # W/(m·K)
     wall_melting_point: float  # K
     coolant_flow_from_exit: bool = True
+    # "variable" follows temperature and pressure along the channel where the
+    # coolant has a property table; "constant" keeps the values of
+    # COOLANT_DATABASE everywhere, as every coolant did before 4.2
+    property_model: str = "variable"
 
 
 # Heat Transfer Correlations
@@ -552,29 +564,20 @@ def analyze_cooling_system(
     P_coolant = design.coolant_inlet_pressure
     m_dot = design.coolant_mass_flow
 
-    # Coolant velocity
-    v_coolant = m_dot / (coolant_props.density * design.channels.flow_area)
-
-    # Coolant Reynolds and Prandtl numbers
-    Re_coolant = (
-        coolant_props.density
-        * v_coolant
-        * design.channels.hydraulic_diameter
-        / coolant_props.dynamic_viscosity
-    )
-    Pr_coolant = (
-        coolant_props.dynamic_viscosity
-        * coolant_props.specific_heat
-        / coolant_props.thermal_conductivity
-    )
-
-    # Coolant-side heat transfer coefficient
-    h_coolant = coolant_heat_transfer_coefficient(
-        Re_coolant,
-        Pr_coolant,
-        coolant_props.thermal_conductivity,
-        design.channels.hydraulic_diameter,
-    )
+    # Properties along the channel: from the coolant's table when it has one,
+    # with the enthalpy carried from station to station, or constant
+    if design.property_model not in ("variable", "constant"):
+        raise ValueError("The coolant property model must be 'variable' or 'constant'")
+    table = coolant_table(design.coolant.name) if design.property_model == "variable" else None
+    density = coolant_props.density
+    specific_heat = coolant_props.specific_heat
+    conductivity = coolant_props.thermal_conductivity
+    viscosity = coolant_props.dynamic_viscosity
+    enthalpy = 0.0
+    sound_speed = np.inf
+    if table is not None:
+        enthalpy = table.state(T_coolant, P_coolant).enthalpy
+    mass_flux = m_dot / design.channels.flow_area
 
     # Analyze each station
     x_positions = np.linspace(profile[0][0], profile[-1][0], num_stations)
@@ -582,6 +585,35 @@ def analyze_cooling_system(
         x_positions = x_positions[::-1]
 
     for i, x in enumerate(x_positions):
+        if table is not None:
+            T_coolant = table.temperature_at(enthalpy, P_coolant)
+            boiling = table.saturation_temperature(P_coolant)
+            if boiling is not None and T_coolant >= boiling - 1e-9:
+                raise ValueError(
+                    f"the coolant reaches its boiling point of {boiling:.1f} K at "
+                    f"{P_coolant / 1e5:.1f} bar, {abs(x - x_positions[0]):.3f} m along the "
+                    "channel; boiling is not modelled, so raise the pressure or the flow"
+                )
+            state = table.state(T_coolant, P_coolant)
+            sound_speed = state.sound_speed
+            density = state.density
+            specific_heat = state.specific_heat
+            conductivity = state.thermal_conductivity
+            viscosity = state.dynamic_viscosity
+        v_coolant = m_dot / (density * design.channels.flow_area)
+        if v_coolant >= sound_speed:
+            raise ValueError(
+                f"the coolant reaches the speed of sound ({sound_speed:.0f} m/s at "
+                f"{T_coolant:.0f} K and {P_coolant / 1e5:.1f} bar) "
+                f"{abs(x - x_positions[0]):.3f} m along the channel; the channels are too "
+                "small for this flow"
+            )
+        Re_coolant = density * v_coolant * design.channels.hydraulic_diameter / viscosity
+        Pr_coolant = viscosity * specific_heat / conductivity
+        h_coolant = coolant_heat_transfer_coefficient(
+            Re_coolant, Pr_coolant, conductivity, design.channels.hydraulic_diameter
+        )
+
         # Interpolate local diameter from profile
         local_dia = np.interp(x, [p[0] for p in profile], [p[1] for p in profile])
 
@@ -644,6 +676,10 @@ def analyze_cooling_system(
                 coolant_pressure=P_coolant,
                 margin_to_melting=margin_to_melting,
                 margin_to_critical_temperature=margin_to_critical_temperature,
+                coolant_reynolds=Re_coolant,
+                coolant_htc=h_coolant,
+                coolant_density=density,
+                coolant_mach=v_coolant / sound_speed,
             )
         )
 
@@ -651,16 +687,18 @@ def analyze_cooling_system(
             dx = abs(x_positions[i + 1] - x)
             circumference = np.pi * local_dia
             q_total = q_flux * circumference * dx
-            T_coolant += q_total / (m_dot * coolant_props.specific_heat)
+            if table is None:
+                T_coolant += q_total / (m_dot * specific_heat)
+            else:
+                enthalpy += q_total / m_dot
             friction = smooth_channel_darcy_friction_factor(Re_coolant)
             P_coolant -= (
-                friction
-                * dx
-                / design.channels.hydraulic_diameter
-                * 0.5
-                * coolant_props.density
-                * v_coolant**2
+                friction * dx / design.channels.hydraulic_diameter * 0.5 * density * v_coolant**2
             )
+            if table is not None and P_coolant > 0.0:
+                # A coolant that expands as it warms speeds up, which costs pressure
+                warmer = table.state(table.temperature_at(enthalpy, P_coolant), P_coolant)
+                P_coolant -= mass_flux**2 * (1.0 / warmer.density - 1.0 / density)
             if P_coolant <= 0.0:
                 raise ValueError(
                     "the coolant pressure drop exceeds the inlet pressure; "

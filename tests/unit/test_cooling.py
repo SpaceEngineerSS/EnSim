@@ -92,8 +92,9 @@ def test_counterflow_coolant_heats_toward_chamber():
         channels=CoolingChannel(0.002, 0.003, 0.001, 0.001, 40, 1.0),
         coolant=CoolantType.WATER,
         coolant_inlet_temp=290.0,
-        coolant_inlet_pressure=8.0e6,
-        coolant_mass_flow=2.0,
+        # Above water's critical pressure, so that it cannot boil on the way
+        coolant_inlet_pressure=26.0e6,
+        coolant_mass_flow=10.0,
         wall_material="OFHC Copper",
         wall_thermal_conductivity=385.0,
         wall_melting_point=1200.0,

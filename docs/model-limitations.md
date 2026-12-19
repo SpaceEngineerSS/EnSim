@@ -45,12 +45,18 @@ A converged answer is not a safe design.
 
 ## Cooling
 
-- Steady, one-dimensional, single-phase coolant with properties fixed at the
-  inlet state.
+- Steady, one-dimensional, single-phase coolant. Its properties follow the
+  bulk temperature and pressure from tables for hydrogen, oxygen, methane and
+  water; RP-1 uses n-dodecane scaled to RP-1 at room temperature, and
+  hydrazine and MMH are constant. The tables are least accurate near the
+  critical point, and the difference between bulk and wall properties is
+  ignored.
 - Bartz and Gnielinski are correlations; Bartz in particular can be off by tens
   of percent away from the throat. The gas transport properties are estimates
   unless supplied.
-- Not modelled: film cooling, boiling, supercritical property swings, rough
+- Not modelled: film cooling, boiling (the analysis stops at the boiling
+  point), deteriorated heat transfer near the pseudo-critical temperature,
+  compressible coolant flow (it stops at Mach 1 and warns above 0.3), rough
   channels, coking, axial conduction, radiation, and thermal or mechanical
   stress. *Melt margin* is not a structural allowable.
 
