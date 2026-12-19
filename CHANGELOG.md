@@ -34,6 +34,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   In the library: `ensim.core.wind.WindProfile` and
   `simulate_flight_6dof(..., wind_profile=...)`.
 
+- Flight export. *File → Export flight* writes the time histories of the
+  last flight as CSV, or its track as KML with the events marked, for Google
+  Earth and other map viewers. `ensim run --flight --trajectory FILE` does the
+  same from the command line, and `ensim.core.flight_export` from Python. The
+  site latitude and longitude can now be set without the round-Earth model,
+  to place the track.
+
 ## [4.0.1] - 2026-12-19
 
 Corrections found by checking every result of the application against the

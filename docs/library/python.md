@@ -129,7 +129,10 @@ flight = simulate_flight_6dof(rocket, ..., wind_profile=sounding)
 ```
 
 The result holds full time histories (`time`, `position_z`, `mach`,
-`angle_of_attack`, `thrust`, …) at `output_dt` spacing. Pass
+`angle_of_attack`, `thrust`, …) at `output_dt` spacing.
+`ensim.core.flight_export.write_flight_csv(flight, "flight.csv")` writes them
+as a table, and `write_flight_kml(flight, "flight.kml", latitude_deg=39.0,
+longitude_deg=33.0)` the track for a map viewer. Pass
 `cancel=lambda: flag.is_set()` to stop a long run from another thread, and
 `progress=` to receive the fraction completed.
 

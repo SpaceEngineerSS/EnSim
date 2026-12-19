@@ -61,7 +61,9 @@ $ ensim run kerolox_sounding_rocket.ensim --flight --json result.json
 ```
 
 Reads the engine, rocket, recovery and environment sections of the project.
-`--max-time` limits the flight (default 600 s).
+`--max-time` limits the flight (default 600 s). `--trajectory flight.csv`
+writes the time histories of the flight, and `--trajectory flight.kml` its
+track for a map viewer, placed at the latitude and longitude of the project.
 
 ## In scripts and CI
 

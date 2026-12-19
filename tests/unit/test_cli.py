@@ -43,6 +43,20 @@ def test_run_project_with_flight_writes_json(tmp_path):
     assert data["flight"]["max_acceleration_g"] < 10.0
 
 
+def test_run_writes_the_trajectory_as_csv_or_kml(tmp_path, capsys):
+    project = str(EXAMPLES / "kerolox_sounding_rocket.ensim")
+    table = tmp_path / "flight.csv"
+    track = tmp_path / "flight.kml"
+    assert main(["run", project, "--flight", "--trajectory", str(table)]) == 0
+    assert main(["run", project, "--flight", "--trajectory", str(track)]) == 0
+    capsys.readouterr()
+    lines = table.read_text(encoding="utf-8").splitlines()
+    titles = next(line for line in lines if not line.startswith("#")).split(",")
+    assert titles[:4] == ["time_s", "east_m", "north_m", "height_m"]
+    assert any(line.startswith("# apogee_m = ") for line in lines)
+    assert track.read_text(encoding="utf-8").startswith("<?xml")
+
+
 @pytest.mark.parametrize(
     "argv",
     [

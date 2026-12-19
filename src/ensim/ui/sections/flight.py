@@ -82,11 +82,16 @@ class FlightSection(Section):
             "Altitude", NumberField(0.0, -400.0, 5000.0, Quantity.LENGTH, decimals=0, step=10.0)
         )
         self.wgs84 = form.span(QCheckBox("Round, rotating Earth (WGS-84, J2)"))
+        position = "Used by the round Earth model, and to place an exported track on the map"
         self.lat = form.add(
-            "Latitude", NumberField(0.0, -90.0, 90.0, decimals=4, step=0.1, suffix="deg")
+            "Latitude",
+            NumberField(0.0, -90.0, 90.0, decimals=4, step=0.1, suffix="deg"),
+            position,
         )
         self.lon = form.add(
-            "Longitude", NumberField(0.0, -180.0, 180.0, decimals=4, step=0.1, suffix="deg")
+            "Longitude",
+            NumberField(0.0, -180.0, 180.0, decimals=4, step=0.1, suffix="deg"),
+            position,
         )
         form.heading("Integration")
         self.adaptive = form.span(QCheckBox("Adaptive step (Dormand-Prince 5(4))"))
@@ -106,7 +111,6 @@ class FlightSection(Section):
             self.lon,
         ]
         connect_all(fields, self._store)
-        self.wgs84.toggled.connect(self._toggle_site)
 
         self.dispersion = DispersionView(self)
         self.split(
@@ -121,10 +125,6 @@ class FlightSection(Section):
         self.workspace.project_loaded.connect(self.load_from_project)
         self.workspace.engine_result.connect(self._engine_ready)
         self.workspace.engine_failed.connect(lambda _m: self._abort_pending())
-
-    def _toggle_site(self, on: bool) -> None:
-        self.lat.setEnabled(on)
-        self.lon.setEnabled(on)
 
     # wind table
 
@@ -227,7 +227,6 @@ class FlightSection(Section):
             self.wgs84.setChecked(env.use_wgs84)
             self.lat.set_value_si(env.latitude)
             self.lon.set_value_si(env.longitude)
-            self._toggle_site(env.use_wgs84)
         finally:
             self._loading = False
         self._show_wind_table()

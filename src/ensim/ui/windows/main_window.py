@@ -134,6 +134,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self._action("Export &report…", "Ctrl+E", self.export_report))
         file_menu.addAction(self._action("Export results as &JSON…", None, self.export_json))
+        file_menu.addAction(self._action("Export &flight…", None, self.export_flight))
         file_menu.addSeparator()
         file_menu.addAction(self._action("&Quit", "Ctrl+Q", self.close))
 
@@ -419,6 +420,48 @@ class MainWindow(QMainWindow):
 
             write_json(self.workspace, Path(path))
             self.notify(f"Results written to {Path(path).name}")
+
+    def export_flight(self) -> None:
+        if self.workspace.results.get("flight") is None:
+            self.notify("Fly the vehicle before exporting the flight")
+            return
+        suggestion = f"{self.workspace.project.project_name}_flight.csv"
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export flight",
+            suggestion,
+            "Time histories, CSV (*.csv);;Track for map viewers, KML (*.kml)",
+        )
+        if path:
+            self.write_flight(Path(path))
+
+    def write_flight(self, path: Path) -> None:
+        """Write the last flight as CSV, or as a KML track for a ``.kml`` name."""
+        from ensim.core.flight_export import write_flight_csv, write_flight_kml
+
+        flight = self.workspace.results["flight"]
+        try:
+            if path.suffix.lower() == ".kml":
+                site = self.workspace.data.environment
+                write_flight_kml(
+                    flight, path, self.workspace.data.rocket.name, site.latitude, site.longitude
+                )
+                placed = ""
+                if (
+                    flight.reference_frame == "local_enu"
+                    and site.latitude == 0.0
+                    and site.longitude == 0.0
+                ):
+                    placed = (
+                        ", placed at 0° N, 0° E: set the site latitude and longitude "
+                        "on the Flight page"
+                    )
+                self.notify(f"Track written to {path.name}{placed}")
+            else:
+                write_flight_csv(flight, path)
+                self.notify(f"Flight written to {path.name}")
+        except (OSError, ValueError) as error:
+            self.notify(f"Flight not exported: {error}")
 
     def about(self) -> None:
         QMessageBox.about(

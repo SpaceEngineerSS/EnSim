@@ -368,3 +368,20 @@ def test_the_geometry_drag_model_is_chosen_on_the_vehicle_page(example, qapp):
     win.run_current()
     qapp.processEvents()
     assert win.sections[2]._result.apogee_altitude != flight.apogee_altitude
+
+
+def test_flight_export_from_the_file_menu(example, qapp, tmp_path, monkeypatch):
+    win = example
+    messages = []
+    monkeypatch.setattr(win, "notify", messages.append)
+    win.export_flight()
+    assert messages == ["Fly the vehicle before exporting the flight"]
+    win.show_section(2)
+    win.run_current()
+    qapp.processEvents()
+    win.write_flight(tmp_path / "flight.csv")
+    win.write_flight(tmp_path / "flight.kml")
+    assert (tmp_path / "flight.csv").read_text(encoding="utf-8").startswith("# EnSim flight")
+    assert "<LineString>" in (tmp_path / "flight.kml").read_text(encoding="utf-8")
+    assert messages[-2] == "Flight written to flight.csv"
+    assert messages[-1].startswith("Track written to flight.kml")

@@ -57,6 +57,22 @@ from above.
 **Histories.** Altitude, Mach number, thrust and drag, and angle of attack
 against time. The dashed line marks apogee.
 
+## Exporting a flight
+
+*File → Export flight* writes the last flight in one of two forms.
+
+**CSV** holds every output sample: time, position and velocity in the
+east-north-up frame of the pad, Mach number, dynamic pressure, thrust, drag,
+mass, angles and rates, with the units in the column titles and all in SI. The
+lines at the top that start with `#` repeat the summary values and the event
+times. A round-Earth flight adds latitude, longitude and ellipsoidal height.
+
+**KML** is the track for Google Earth and other map viewers: powered ascent,
+coast and descent as three lines, with a marker at liftoff, burnout, apogee,
+each parachute and landing. A flat-Earth flight is placed at the latitude and
+longitude of the Site group, so set them before exporting. Heights are above
+the ground under the pad.
+
 ## Dispersion
 
 <figure markdown>

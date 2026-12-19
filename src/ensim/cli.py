@@ -135,6 +135,19 @@ def cmd_run(args: argparse.Namespace) -> int:
         flight = simulate_flight_6dof(
             **flight_arguments(data, rocket, result), max_time=args.max_time
         )
+        if args.trajectory is not None:
+            from ensim.core.flight_export import write_flight_csv, write_flight_kml
+
+            if args.trajectory.suffix.lower() == ".kml":
+                write_flight_kml(
+                    flight,
+                    args.trajectory,
+                    rocket.name,
+                    data.environment.latitude,
+                    data.environment.longitude,
+                )
+            else:
+                write_flight_csv(flight, args.trajectory)
         summary = {
             "apogee_m": flight.apogee_altitude,
             "apogee_time_s": flight.apogee_time,
@@ -288,6 +301,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--flight", action="store_true", help="also fly the project's rocket")
     run.add_argument("--max-time", type=float, default=600.0, help="flight time limit, s")
     run.add_argument("--json", nargs="?", const="-", metavar="FILE", help="write JSON")
+    run.add_argument(
+        "--trajectory",
+        type=Path,
+        metavar="FILE",
+        help="with --flight: write the time histories as CSV, or the track as KML for a .kml name",
+    )
 
     commands.add_parser("check", help="run a short installation self-test")
     return parser
