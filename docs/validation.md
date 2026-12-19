@@ -106,7 +106,14 @@ Unit tests in `tests/unit` cover what the check cases do not:
 - the restoring direction of the aerodynamic moment, and a stable vehicle
   turning into the wind;
 - landing point, drogue and main deployment events, and the canopy fill time
-  limiting the opening load.
+  limiting the opening load;
+- a two-stage vertical flight without drag against the rocket equation: the
+  speed at the last burnout is the ideal delta-v of both stages less the
+  gravity loss, to 0.02 %;
+- staged flights: the mass history across a separation, the events on their
+  schedule, the propellant left in a booster leaving with it, a dropped
+  booster reaching its terminal speed, and a vehicle that stays on the pad
+  never staging.
 
 ## Other models
 

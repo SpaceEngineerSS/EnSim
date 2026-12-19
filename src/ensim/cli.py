@@ -163,14 +163,49 @@ def cmd_run(args: argparse.Namespace) -> int:
             "landing_east_m": flight.landing_x,
             "landing_north_m": flight.landing_y,
         }
+        boosters = flight_arguments(data, rocket, result)["boosters"]
+        if boosters:
+            summary["stage_events"] = [
+                {
+                    "name": event.name,
+                    "time_s": event.time,
+                    "altitude_m": event.altitude,
+                    "speed_m_s": event.speed,
+                }
+                for event in flight.stage_events
+            ]
+            summary["boosters"] = [
+                {
+                    "name": stage.name,
+                    "separation_time_s": stage.separation_time,
+                    "mass_kg": stage.mass,
+                    "drag_area_m2": stage.drag_area,
+                    "apogee_m": stage.apogee_altitude,
+                    "landed": stage.ground_impact,
+                    "landing_east_m": stage.landing_x,
+                    "landing_north_m": stage.landing_y,
+                    "impact_time_s": stage.impact_time,
+                    "impact_speed_m_s": stage.impact_speed,
+                }
+                for stage in flight.spent_stages
+            ]
         output["flight"] = summary
         rows = [
             ("apogee", f"{flight.apogee_altitude:10.1f} m at {flight.apogee_time:.1f} s"),
             ("max velocity", f"{flight.max_velocity:10.1f} m/s (Mach {flight.max_mach:.2f})"),
             ("max acceleration", f"{flight.max_acceleration:10.2f} g"),
             ("max q", f"{flight.max_q / 1e3:10.2f} kPa"),
-            ("burnout", f"{flight.burnout_time:10.2f} s"),
         ]
+        for event in flight.stage_events:
+            rows.append(
+                (
+                    event.name.lower(),
+                    f"{event.time:10.2f} s at {event.altitude:.0f} m, {event.speed:.1f} m/s",
+                )
+            )
+        rows.append(
+            ("main engine burnout" if boosters else "burnout", f"{flight.burnout_time:10.2f} s")
+        )
         if flight.ground_impact:
             rows.append(
                 (
@@ -181,7 +216,20 @@ def cmd_run(args: argparse.Namespace) -> int:
             )
         else:
             rows.append(("landing", f"   still airborne at {flight.flight_time:.0f} s"))
-        text += ["", f"Flight ({rocket.name}, {rocket.wet_mass:.2f} kg)", _rows(rows)]
+        for stage in flight.spent_stages:
+            if stage.ground_impact:
+                rows.append(
+                    (
+                        f"{stage.name.lower()} landing",
+                        f"{stage.landing_x:10.1f} m E, {stage.landing_y:.1f} m N "
+                        f"after {stage.impact_time:.1f} s at {stage.impact_speed:.1f} m/s",
+                    )
+                )
+            else:
+                rows.append((f"{stage.name.lower()} landing", "   still falling at the time limit"))
+        liftoff = rocket.wet_mass + sum(booster.wet_mass for booster in boosters)
+        stages = f", {len(boosters) + 1} stages" if boosters else ""
+        text += ["", f"Flight ({rocket.name}, {liftoff:.2f} kg{stages})", _rows(rows)]
 
     if args.json is not None:
         _write_json(output, args.json)

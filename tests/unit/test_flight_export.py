@@ -120,3 +120,48 @@ def test_kml_is_valid_and_marks_the_events(flat, tmp_path):
     assert points[2][-1][2] == pytest.approx(0.0, abs=1.0)
     assert max(point[2] for point in points[1]) == pytest.approx(flat.apogee_altitude, abs=1.0)
     assert all(len(line) <= 2002 for line in points)
+
+
+def test_a_staged_flight_exports_its_events_and_boosters(tmp_path):
+    from ensim.core.rocket import BodyTube, Booster, EngineMount, Fin, FinSet
+
+    booster = Booster(
+        name="Lower stage",
+        body=BodyTube(length=1.0, diameter=0.12, mass=1.6),
+        fins=FinSet(
+            fin=Fin(root_chord=0.30, tip_chord=0.12, span=0.20, sweep_angle=35.0), count=4, mass=0.8
+        ),
+        engine=EngineMount(engine_mass_dry=2.4, fuel_mass=4.0, oxidizer_mass=0.0, tank_length=0.6),
+        thrust_vac=1500.0,
+        isp_vac=240.0,
+        separation_delay=0.5,
+        ignition_delay=1.0,
+    )
+    flight = _fly(boosters=[booster], wind_speed=5.0, wind_direction_deg=270.0)
+    names = [name for name, _ in flight_events(flight)]
+    assert names[:5] == [
+        "Liftoff",
+        "Lower stage burnout",
+        "Lower stage separation",
+        "Main engine ignition",
+        "Main engine burnout",
+    ]
+    assert "Burnout" not in names
+    table = write_flight_csv(flight, tmp_path / "staged.csv").read_text(encoding="utf-8")
+    assert "# lower_stage_separation_time_s = " in table
+    assert "# lower_stage_landing = " in table
+
+    path = write_flight_kml(flight, tmp_path / "staged.kml", "Staged", 39.0, 33.0)
+    document = ElementTree.parse(path).getroot().find(f"{KML}Document")
+    marks = {mark.find(f"{KML}name").text: mark for mark in document.findall(f"{KML}Placemark")}
+    assert "Lower stage separation" in marks and "Lower stage landing" in marks
+    line = marks["Lower stage, dropped"].find(f"{KML}LineString/{KML}coordinates").text.split()
+    first = [float(value) for value in line[0].split(",")]
+    last = [float(value) for value in line[-1].split(",")]
+    spent = flight.spent_stages[0]
+    assert first[2] == pytest.approx(spent.position_z[0], abs=0.1)
+    assert last[2] == 0.0
+    # East of the pad is a larger longitude; the wind from the west carries it there
+    landing = marks["Lower stage landing"].find(f"{KML}Point/{KML}coordinates").text.split(",")
+    assert spent.landing_x > 0.0 and float(landing[0]) > 33.0
+    assert float(landing[0]) == pytest.approx(last[0])

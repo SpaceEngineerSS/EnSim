@@ -2,7 +2,8 @@
 Reading and writing ``.ensim`` project files.
 
 A project is JSON with five sections: ``meta``, ``engine``, ``rocket``,
-``recovery``, ``environment`` and an optional ``results`` cache. Files written
+``recovery``, ``environment`` and an optional ``results`` cache. A staged
+vehicle adds a ``boosters`` list. Files written
 by EnSim 1.x (flat engine keys) and 3.x load unchanged; missing fields take
 their defaults and unknown fields are ignored with a log message, so newer
 files still open in older versions.
@@ -33,6 +34,7 @@ from ensim.core.rocket import (
     DRAG_MODELS,
     FIN_PROFILES,
     BodyTube,
+    Booster,
     EngineMount,
     Fin,
     FinSet,
@@ -105,6 +107,37 @@ class RocketData:
 
 
 @dataclass
+class BoosterData:
+    """One stage below the vehicle, of the vehicle's diameter. See :class:`Booster`."""
+
+    name: str = "Booster"
+    body_length: float = 1.2
+    body_mass: float = 1.8
+    fin_count: int = 4  # 0 for none
+    fin_root_chord: float = 0.30
+    fin_tip_chord: float = 0.12
+    fin_span: float = 0.20
+    fin_sweep_angle: float = 35.0
+    fin_thickness: float = 0.003
+    fin_profile: str = "rounded"
+    fin_mass: float = 0.8
+    engine_mass_dry: float = 2.5
+    tank_length: float = 0.8
+    propellant_mass: float = 6.0
+    thrust_vac: float = 1500.0  # N
+    isp_vac: float = 240.0  # s
+    burn_time: float = 0.0  # s; 0 burns until the tanks are empty
+    exit_diameter: float = 0.06  # m, nozzle exit
+    separation_delay: float = 0.5  # s from burnout to separation
+    ignition_delay: float = 1.0  # s from separation to ignition of the stage above
+    stack_drag_coefficient: float = 0.5  # whole vehicle with this booster, constant model
+    descent_drag_area: float = 0.0  # m2, Cd*A of the dropped booster; 0 estimates it
+
+
+MAX_BOOSTERS = 6
+
+
+@dataclass
 class RecoveryData:
     """Parachutes."""
 
@@ -143,6 +176,8 @@ class ProjectData:
     modified: str = ""
     engine: EngineData = field(default_factory=EngineData)
     rocket: RocketData = field(default_factory=RocketData)
+    # Stages below the vehicle in firing order: the first one is at the bottom
+    boosters: list[BoosterData] = field(default_factory=list)
     recovery: RecoveryData = field(default_factory=RecoveryData)
     environment: EnvironmentData = field(default_factory=EnvironmentData)
     last_isp_vacuum: float | None = None
@@ -198,6 +233,26 @@ _LIMITS: dict[str, tuple[float, float, bool]] = {
     "rocket.tank_length": _POSITIVE,
     "rocket.fuel_mass": _NOT_NEGATIVE,
     "rocket.oxidizer_mass": _NOT_NEGATIVE,
+    "boosters.body_length": _POSITIVE,
+    "boosters.body_mass": _NOT_NEGATIVE,
+    "boosters.fin_count": (0.0, 64.0, True),
+    "boosters.fin_root_chord": _POSITIVE,
+    "boosters.fin_tip_chord": _NOT_NEGATIVE,
+    "boosters.fin_span": _POSITIVE,
+    "boosters.fin_sweep_angle": (-89.0, 89.0, True),
+    "boosters.fin_thickness": _POSITIVE,
+    "boosters.fin_mass": _NOT_NEGATIVE,
+    "boosters.engine_mass_dry": _NOT_NEGATIVE,
+    "boosters.tank_length": _POSITIVE,
+    "boosters.propellant_mass": _POSITIVE,
+    "boosters.thrust_vac": _POSITIVE,
+    "boosters.isp_vac": _POSITIVE,
+    "boosters.burn_time": _NOT_NEGATIVE,
+    "boosters.exit_diameter": _NOT_NEGATIVE,
+    "boosters.separation_delay": _NOT_NEGATIVE,
+    "boosters.ignition_delay": _NOT_NEGATIVE,
+    "boosters.stack_drag_coefficient": _NOT_NEGATIVE,
+    "boosters.descent_drag_area": _NOT_NEGATIVE,
     "recovery.main_diameter": _NOT_NEGATIVE,
     "recovery.main_cd": _NOT_NEGATIVE,
     "recovery.main_deploy_altitude": _NOT_NEGATIVE,
@@ -212,8 +267,12 @@ _LIMITS: dict[str, tuple[float, float, bool]] = {
 }
 
 
-def _checked(section: str, key: str, value: Any, default: Any) -> Any:
-    """``value`` as the type of ``default``, or a :class:`ProjectFileError` that names the field."""
+def _checked(section: str, key: str, value: Any, default: Any, limits: str = "") -> Any:
+    """``value`` as the type of ``default``, or a :class:`ProjectFileError` that names the field.
+
+    ``limits`` names the section whose limits apply when it is not ``section``
+    itself, as for the entries of a list.
+    """
     where = f"{section}.{key}"
     if isinstance(default, list):
         return _wind_rows(where, value)
@@ -229,7 +288,7 @@ def _checked(section: str, key: str, value: Any, default: Any) -> Any:
         raise ProjectFileError(f"{where} must be a number, not {value!r}")
     if not math.isfinite(value):
         raise ProjectFileError(f"{where} must be a finite number")
-    low, high, low_allowed = _LIMITS.get(where, (-math.inf, math.inf, True))
+    low, high, low_allowed = _LIMITS.get(f"{limits or section}.{key}", (-math.inf, math.inf, True))
     if value < low or value > high or (value == low and not low_allowed):
         if high == math.inf:
             wanted = f"{'at least' if low_allowed else 'greater than'} {low:g}"
@@ -272,7 +331,7 @@ def _optional_number(value: Any) -> float | None:
     return float(value)
 
 
-def _section(cls: type[T], values: Any, name: str) -> T:
+def _section(cls: type[T], values: Any, name: str, limits: str = "") -> T:
     """Build a section dataclass, ignoring unknown keys and keeping defaults for missing ones.
 
     Every value is checked for its type and physical range, so a damaged or
@@ -290,7 +349,7 @@ def _section(cls: type[T], values: Any, name: str) -> T:
         logger.info("Ignoring unknown %s fields: %s", name, ", ".join(unknown))
     return cls(
         **{
-            key: _checked(name, key, values[key], getattr(defaults, key))
+            key: _checked(name, key, values[key], getattr(defaults, key), limits)
             for key in values
             if key in known
         }
@@ -343,6 +402,12 @@ class ProjectManager:
             },
             "engine": asdict(self.data.engine),
             "rocket": asdict(self.data.rocket),
+            # Written only for a staged vehicle, so other files stay as they were
+            **(
+                {"boosters": [asdict(booster) for booster in self.data.boosters]}
+                if self.data.boosters
+                else {}
+            ),
             "recovery": asdict(self.data.recovery),
             "environment": asdict(self.data.environment),
             "results": {
@@ -420,6 +485,25 @@ class ProjectManager:
             data.engine = _section(EngineData, engine, "engine")
             data.rocket = _section(RocketData, raw.get("rocket"), "rocket")
             data.recovery = _section(RecoveryData, raw.get("recovery"), "recovery")
+            boosters = raw.get("boosters") or []
+            if not isinstance(boosters, list) or len(boosters) > MAX_BOOSTERS:
+                raise ProjectFileError(
+                    f"Section 'boosters' must be a list of at most {MAX_BOOSTERS} stages"
+                )
+            for index, values in enumerate(boosters):
+                if not isinstance(values, dict):
+                    raise ProjectFileError(f"boosters[{index}] must be an object")
+                booster = _section(BoosterData, values, f"boosters[{index}]", "boosters")
+                if booster.fin_profile not in FIN_PROFILES:
+                    raise ProjectFileError(
+                        f"boosters[{index}].fin_profile must be one of "
+                        f"{', '.join(FIN_PROFILES)}; the file has '{booster.fin_profile}'"
+                    )
+                if booster.tank_length > booster.body_length:
+                    raise ProjectFileError(
+                        f"boosters[{index}].tank_length must not exceed its body_length"
+                    )
+                data.boosters.append(booster)
             data.environment = _section(EnvironmentData, raw.get("environment"), "environment")
             results = raw.get("results") or {}
             if not isinstance(results, dict):
@@ -556,6 +640,10 @@ class ProjectManager:
             ),
         )
 
+    def build_boosters(self) -> list[Booster]:
+        """Stages below the vehicle, in firing order."""
+        return build_boosters(self.data)
+
     def build_recovery(self) -> tuple[Parachute, Parachute | None]:
         """Main parachute and, with dual deployment, the drogue."""
         rec = self.data.recovery
@@ -577,6 +665,46 @@ class ProjectManager:
                 deploy_trigger=DeployTrigger.AT_APOGEE,
             )
         return main, drogue
+
+
+def build_boosters(data: ProjectData) -> list[Booster]:
+    """The boosters of a project as flight objects, with the vehicle's diameter."""
+    diameter = data.rocket.body_diameter
+    boosters = []
+    for bd in data.boosters:
+        boosters.append(
+            Booster(
+                name=bd.name,
+                body=BodyTube(length=bd.body_length, diameter=diameter, mass=bd.body_mass),
+                fins=FinSet(
+                    fin=Fin(
+                        root_chord=bd.fin_root_chord,
+                        tip_chord=bd.fin_tip_chord,
+                        span=bd.fin_span,
+                        sweep_angle=bd.fin_sweep_angle,
+                        thickness=bd.fin_thickness,
+                        profile=bd.fin_profile,
+                    ),
+                    count=bd.fin_count,
+                    mass=bd.fin_mass,
+                ),
+                engine=EngineMount(
+                    engine_mass_dry=bd.engine_mass_dry,
+                    fuel_mass=bd.propellant_mass,
+                    oxidizer_mass=0.0,
+                    tank_length=bd.tank_length,
+                ),
+                thrust_vac=bd.thrust_vac,
+                isp_vac=bd.isp_vac,
+                burn_time=bd.burn_time if bd.burn_time > 0.0 else None,
+                exit_area=math.pi * (0.5 * bd.exit_diameter) ** 2,
+                separation_delay=bd.separation_delay,
+                ignition_delay=bd.ignition_delay,
+                stack_drag_coefficient=bd.stack_drag_coefficient,
+                descent_drag_area=bd.descent_drag_area if bd.descent_drag_area > 0.0 else None,
+            )
+        )
+    return boosters
 
 
 def flight_arguments(data: ProjectData, rocket: Rocket, result: Any) -> dict[str, Any]:
@@ -614,4 +742,5 @@ def flight_arguments(data: ProjectData, rocket: Rocket, result: Any) -> dict[str
         "main_deploy_altitude_m": recovery.main_deploy_altitude,
         "drogue_diameter": recovery.drogue_diameter if recovery.dual_deploy else 0.0,
         "drogue_cd": recovery.drogue_cd,
+        "boosters": build_boosters(data),
     }

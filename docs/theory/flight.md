@@ -241,12 +241,78 @@ load finite.
 <figcaption>Flight phases and the events between them.</figcaption>
 </figure>
 
-## Stages
+## Staged vehicles
 
-The Stages view on the Vehicle page computes ideal delta-v with the rocket
+A booster is a stage below the vehicle: a cylinder of the same diameter with
+its own fins, tanks and engine, which fires first and is dropped when spent.
+Several can be stacked. The flight is one integration from the pad to the
+ground, and the model changes at times that are known before it starts:
+
+$$
+t_\text{burnout} = t_\text{ignition} + \min\!\left(t_b,\; \frac{m_p}{\dot m}\right),
+\qquad
+t_\text{separation} = t_\text{burnout} + \Delta t_\text{sep},
+\qquad
+t_\text{next ignition} = t_\text{separation} + \Delta t_\text{ign}.
+$$
+
+No step straddles one of these times, so the thrust tail of one stage and the
+mass of the next never share a step.
+
+**While a booster is attached** the vehicle is the whole stack. Its mass is
+everything above with full tanks, the boosters that have not fired yet, and
+the firing booster with the propellant it has left; the centre of gravity
+follows, with that propellant at the centre of its tank. The moments of
+inertia are those of a uniform cylinder of the stack's length. Each fin set
+adds its Barrowman normal force at its own station and the cylinders add
+none, so
+
+$$
+C_{N\alpha} = C_{N\alpha,\text{nose}} + \sum_i C_{N\alpha,i},
+\qquad
+x_{cp} = \frac{C_{N\alpha,\text{nose}}\,x_\text{nose} + \sum_i C_{N\alpha,i}\,x_i}{C_{N\alpha}} .
+$$
+
+Pitch damping goes with the square of the arm, so it uses
+$\sum_i C_{N\alpha,i}(x_i - x_{cg})^2$ over the fin sets and not their sum at
+one point. With the geometry drag model the stack has its own build-up: more
+wetted area, a longer body for the Reynolds number and the fins of every
+stage. With the constant model each booster carries the coefficient of the
+vehicle while it is attached.
+
+**At separation** the booster's mass, with whatever propellant is left in it,
+leaves at once and the vehicle above continues from the same position,
+velocity, attitude and rates. Separation gives no impulse to either part.
+Parachutes belong to the last stage and open only after the last ignition.
+Apogee is the highest point of the flight, also when a stage lights after the
+vehicle has turned over.
+
+**A dropped booster** is followed to the ground as a point mass in the same
+wind and atmosphere, with a drag force along the airflow and a fixed drag
+area $C_D A$. Unless one is given, it is that of a cylinder tumbling end over
+end: the cross-flow coefficient of a circular cylinder, 1.2, on the side area
+averaged over a turn,
+
+$$
+C_D A = 1.2\,\frac{2}{\pi}\,L\,D .
+$$
+
+This is an estimate of a fall that is not predictable in detail. A booster
+that stays nose-first falls faster and lands farther along the track; one on a
+parachute falls slower and drifts with the wind. Give the drag area for the
+case you need.
+
+What the model leaves out: stages of a different diameter and the transition
+between them, strap-on boosters that burn beside the core, an interstage or
+the upper nozzle inside it (stage lengths simply add), the wake of one fin
+set on the next, hot staging and the separation dynamics themselves.
+
+## Ideal delta-v
+
+The Delta-v view on the Vehicle page computes ideal delta-v with the rocket
 equation and burn times from per-engine thrust, scaled between sea level and
-vacuum with the US76 pressure. It is a sizing tool. Staged vehicles are not
-flown in six degrees of freedom.
+vacuum with the US76 pressure. It is a sizing tool for launch vehicles and is
+separate from the boosters that are flown.
 
 ## Sources
 
@@ -259,6 +325,8 @@ flown in six degrees of freedom.
 - G. K. Mandell, G. J. Caporaso and W. P. Bengen, *Topics in Advanced Model
   Rocketry*, MIT Press, 1973 (corrective, aerodynamic damping and jet damping
   moments).
+- S. F. Hoerner, *Fluid-Dynamic Drag*, published by the author, 1965
+  (cross-flow drag of a circular cylinder, for a tumbling booster).
 - S. Niskanen, *OpenRocket technical documentation*, 2013 (drag build-up,
   section 3.4 and appendix B), after J. S. Barrowman, *The Practical
   Calculation of the Aerodynamic Characteristics of Slender Finned Vehicles*,

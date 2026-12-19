@@ -44,8 +44,14 @@ _MAX_TRACK_POINTS = 2000
 
 
 def flight_events(result: FlightResult6DOF) -> list[tuple[str, float]]:
-    """Named events of a flight with their times, in order."""
-    events = [("Liftoff", result.liftoff_time), ("Burnout", result.burnout_time)]
+    """Named events of a flight with their times, in order.
+
+    A staged flight adds the burnout, separation and ignition of each stage;
+    its last burnout is then named after the main engine.
+    """
+    burnout = "Main engine burnout" if result.stage_events else "Burnout"
+    events = [("Liftoff", result.liftoff_time), (burnout, result.burnout_time)]
+    events += [(event.name, event.time) for event in result.stage_events]
     if result.apogee_reached:
         events.append(("Apogee", result.apogee_time))
     if result.drogue_deploy_time is not None:
@@ -79,6 +85,13 @@ def write_flight_csv(result: FlightResult6DOF, path: Path | str) -> Path:
         f"{name.lower().replace(' ', '_')}_time_s = {time:.3f}"
         for name, time in flight_events(result)
     ]
+    for stage in result.spent_stages:
+        if stage.ground_impact:
+            label = stage.name.lower().replace(" ", "_")
+            summary.append(
+                f"{label}_landing = {stage.landing_x:.1f} m east, {stage.landing_y:.1f} m north "
+                f"at {stage.impact_time:.3f} s"
+            )
     columns = [np.asarray(getattr(result, attribute)) for _, attribute in CSV_COLUMNS]
     titles = [title for title, _ in CSV_COLUMNS]
     if result.reference_frame != "local_enu":
@@ -114,20 +127,28 @@ def flight_track(
     if result.reference_frame != "local_enu":
         height = result.geodetic_altitude - result.launch_altitude_m
         return result.geodetic_latitude.copy(), result.geodetic_longitude.copy(), height
+    lat, lon = _on_the_ellipsoid(result.position_x, result.position_y, latitude_deg, longitude_deg)
+    return lat, lon, result.position_z.copy()
+
+
+def _on_the_ellipsoid(
+    east: np.ndarray, north: np.ndarray, latitude_deg: float, longitude_deg: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Latitude and longitude (deg) of points in the tangent plane of a site."""
     if not -90.0 <= latitude_deg <= 90.0 or not -180.0 <= longitude_deg <= 180.0:
         raise ValueError("The site latitude or longitude is out of range")
     latitude = np.radians(latitude_deg)
     longitude = np.radians(longitude_deg)
     origin = geodetic_to_ecef(latitude, longitude, 0.0)
-    lat = np.empty(result.time.size)
-    lon = np.empty(result.time.size)
-    for index in range(result.time.size):
+    lat = np.empty(east.size)
+    lon = np.empty(east.size)
+    for index in range(east.size):
         # Horizontal position only: the height is the flight's own
-        offset = np.array([result.position_x[index], result.position_y[index], 0.0])
+        offset = np.array([east[index], north[index], 0.0])
         lat[index], lon[index], _ = ecef_to_geodetic(
             origin + enu_to_ecef(offset, latitude, longitude)
         )
-    return np.degrees(lat), np.degrees(lon), result.position_z.copy()
+    return np.degrees(lat), np.degrees(lon)
 
 
 def _placemark(name: str, text: str, lon: float, lat: float, height: float) -> str:
@@ -161,7 +182,9 @@ def write_flight_kml(
     The track is split into powered ascent, coast and descent, with a marker
     at each event. Heights are above the ground under the pad
     (``relativeToGround``). ``latitude_deg`` and ``longitude_deg`` place a
-    flat-Earth flight; a round-Earth flight uses its own site.
+    flat-Earth flight; a round-Earth flight uses its own site. A staged flight
+    also carries the fall of each dropped booster, and its powered ascent
+    runs to the last burnout, coasts between the stages included.
     """
     target = Path(path)
     lat, lon, height = flight_track(result, latitude_deg, longitude_deg)
@@ -194,6 +217,22 @@ def write_flight_kml(
         )
         body.append(_placemark(label, text, lon[index], lat[index], height[index]))
 
+    if result.reference_frame != "local_enu":
+        latitude_deg = result.launch_latitude_deg or 0.0
+        longitude_deg = result.launch_longitude_deg or 0.0
+    for stage in result.spent_stages:
+        if stage.time.size < 2:
+            continue
+        step = max(1, -(-stage.time.size // _MAX_TRACK_POINTS))
+        pick = np.unique(np.append(np.arange(0, stage.time.size, step), stage.time.size - 1))
+        s_lat, s_lon = _on_the_ellipsoid(
+            stage.position_x[pick], stage.position_y[pick], latitude_deg, longitude_deg
+        )
+        body.append(_line(f"{stage.name}, dropped", "spent", s_lon, s_lat, stage.position_z[pick]))
+        if stage.ground_impact:
+            text = f"t = {stage.impact_time:.1f} s, speed {stage.impact_speed:.1f} m/s"
+            body.append(_placemark(f"{stage.name} landing", text, s_lon[-1], s_lat[-1], 0.0))
+
     styles = "".join(
         f'<Style id="{style}"><LineStyle><color>{colour}</color><width>3</width></LineStyle></Style>'
         for style, colour in (
@@ -201,6 +240,7 @@ def write_flight_kml(
             ("powered", "ff3b74e8"),
             ("coast", "ffc9b38f"),
             ("descent", "ffb5c3c9"),
+            ("spent", "ff8a8f93"),
         )
     )
     target.write_text(

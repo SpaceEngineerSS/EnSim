@@ -33,11 +33,12 @@ References:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
-from ensim.core.aero import calculate_total_cp
+from ensim.core.aero import calculate_stack_cp
 from ensim.core.constants import EARTH_RADIUS_MEAN, EARTH_ROTATION_RATE, G0
 from ensim.core.drag import DragBuildup, buildup_drag_coefficient
 from ensim.core.geodesy import (
@@ -69,7 +70,7 @@ from ensim.core.math_utils import (
     q_to_rotation_matrix,
 )
 from ensim.core.mission import atmosphere_properties
-from ensim.core.rocket import Rocket
+from ensim.core.rocket import Booster, Rocket, check_stack, stack_mass
 from ensim.core.types import SimulationCancelled
 from ensim.core.wind import WindProfile
 from ensim.utils.numba_support import jit
@@ -81,6 +82,8 @@ __all__ = [
     "R_EARTH",
     "FlightResult6DOF",
     "PhysicsViolationError",
+    "SpentStage",
+    "StageEvent",
     "SimulationCancelled",
     "calculate_aero_angles",
     "calculate_aerodynamic_moment",
@@ -96,6 +99,41 @@ __all__ = [
 
 class PhysicsViolationError(Exception):
     """Raised when the inputs or the integrated state are not physical."""
+
+
+@dataclass
+class StageEvent:
+    """A burnout, separation or ignition of a staged flight."""
+
+    name: str
+    time: float  # s
+    altitude: float  # m above the pad
+    speed: float  # m/s
+
+
+@dataclass
+class SpentStage:
+    """Fall of a dropped booster from its separation to the ground.
+
+    It is flown as a point mass with a fixed drag area, in the same wind and
+    atmosphere as the vehicle. Positions are in the ENU frame of the launch site.
+    """
+
+    name: str
+    separation_time: float  # s
+    mass: float  # kg, with the propellant left in it
+    drag_area: float  # m^2, Cd*A
+    time: np.ndarray  # s
+    position_x: np.ndarray  # m, east
+    position_y: np.ndarray  # m, north
+    position_z: np.ndarray  # m, up
+    velocity_magnitude: np.ndarray  # m/s
+    apogee_altitude: float = 0.0  # m
+    impact_time: float | None = None  # s, None when it is still falling at the end
+    impact_speed: float | None = None  # m/s
+    landing_x: float | None = None  # m east of the pad
+    landing_y: float | None = None  # m north of the pad
+    ground_impact: bool = False
 
 
 @dataclass
@@ -181,6 +219,11 @@ class FlightResult6DOF:
     landing_x: float | None = None  # m east of the pad, None without ground impact
     landing_y: float | None = None  # m north of the pad
     forced_min_steps: int = 0  # adaptive steps accepted at h_min above tolerance
+    # Staged flights only. With boosters the histories above follow the vehicle
+    # that flies on, burnout_* refer to the last engine and propellant_mass is
+    # that of the stage burning at the time.
+    stage_events: list[StageEvent] = field(default_factory=list)
+    spent_stages: list[SpentStage] = field(default_factory=list)
 
 
 # Mass properties, gravity and aerodynamic primitives
@@ -481,7 +524,8 @@ _P_DAMPING = 24  # 1.0 to include pitch and yaw damping
 _P_POWERED = 25  # 1.0 while the engine burns; the integrator switches it between steps
 _P_WIND_LEVELS = 26  # rows of the wind table appended after the fixed entries, 0 for none
 _P_DRAG_TABLE = 27  # length of the drag build-up appended after the wind table, 0 for none
-_P_SIZE = 28  # fixed entries; a wind table follows as (height, east, north) triples
+_P_FIN_SPREAD = 28  # sum of cn (x - cp_fins)^2 over the fin sets, zero for a single set
+_P_SIZE = 29  # fixed entries; a wind table follows as (height, east, north) triples
 
 _WIND_REFERENCE_HEIGHT = 10.0  # m, anemometer height for the surface wind
 _WIND_SHEAR_EXPONENT = 1.0 / 7.0  # neutral-stability power law
@@ -671,6 +715,8 @@ def _flight_evaluate(
             if cn_body > 1e-12:
                 arm_body = (p[_P_CN_ALPHA] * p[_P_CP] - cn_fins * p[_P_CP_FINS]) / cn_body - cg
                 lever += cn_body * arm_body * arm_body
+            # Fin sets at different stations damp more than their sum at one point
+            lever += p[_P_FIN_SPREAD]
             damping += 0.5 * density * speed_rel * p[_P_AREF] * lever
         if burning:
             arm_exit = p[_P_LENGTH] - cg
@@ -838,11 +884,16 @@ def _pack_parameters(
     nozzle_exit_pressure: float | None,
     pitch_damping: bool = True,
     wind_table: np.ndarray | None = None,
+    boosters: Sequence[Booster] = (),
 ) -> np.ndarray:
-    cp_total, cn_total, components = calculate_total_cp(rocket)
+    """Parameter vector of ``rocket`` with ``boosters`` attached, the first of them firing.
+
+    With boosters the engine arguments are those of the firing booster.
+    """
+    cp_total, cn_total, components = calculate_stack_cp(rocket, boosters)
     levels = 0 if wind_table is None else len(wind_table)
     if rocket.drag_model == "geometry":
-        drag_table = DragBuildup.from_rocket(rocket).packed()
+        drag_table = DragBuildup.from_rocket(rocket, boosters).packed()
     elif rocket.drag_model == "constant":
         drag_table = np.zeros(0)
     else:
@@ -858,7 +909,8 @@ def _pack_parameters(
     p[_P_BURN_TIME] = burn_time
     p[_P_MDOT] = mdot
     constant = rocket.drag_model == "constant"
-    p[_P_CD] = (rocket.axial_drag_coefficient if constant else 1.0) * cd_factor
+    constant_cd = boosters[0].stack_drag_coefficient if boosters else rocket.axial_drag_coefficient
+    p[_P_CD] = (constant_cd if constant else 1.0) * cd_factor
     p[_P_AREF] = rocket.reference_area
     p[_P_CN_ALPHA] = cn_total
     p[_P_CP] = cp_total
@@ -866,6 +918,8 @@ def _pack_parameters(
     p[_P_DRY_MOMENT] = rocket.dry_mass * rocket.get_cg_from_propellant(0.0)
     p[_P_X_PROP] = rocket.engine.position
     p[_P_LENGTH] = rocket.total_length
+    if boosters:
+        p[_P_DRY_MASS], p[_P_DRY_MOMENT], p[_P_X_PROP], p[_P_LENGTH] = stack_mass(rocket, boosters)
     p[_P_RADIUS] = 0.5 * rocket.reference_diameter
     p[_P_WIND_SPEED] = wind_speed
     p[_P_WIND_TO] = np.radians(wind_direction_deg + 180.0)
@@ -878,7 +932,103 @@ def _pack_parameters(
     p[_P_EXIT_PRESSURE] = nozzle_exit_pressure if nozzle_exit_pressure else 0.0
     p[_P_REF_DIAMETER] = rocket.reference_diameter
     p[_P_DAMPING] = 1.0 if pitch_damping else 0.0
+    p[_P_FIN_SPREAD] = components["fin_spread"]
     return p
+
+
+def _fly_spent(
+    booster: Booster,
+    t0: float,
+    y0: np.ndarray,
+    stack_p: np.ndarray,
+    dt: float,
+    output_dt: float,
+    max_time: float,
+    launch_ecef: np.ndarray,
+    launch_c: np.ndarray,
+    cancel: Callable[[], bool] | None,
+) -> SpentStage:
+    """Fall of a dropped booster from the state of the vehicle at separation."""
+    mass = booster.dry_mass + max(float(y0[13]), 0.0)
+    area = booster.tumbling_drag_area
+    if booster.descent_drag_area is not None:
+        area = booster.descent_drag_area
+    p = stack_p.copy()
+    # A point mass: no thrust, no body aerodynamics, all drag along the airflow
+    for index in (
+        _P_THRUST_VAC,
+        _P_MDOT,
+        _P_POWERED,
+        _P_CD,
+        _P_CN_ALPHA,
+        _P_CN_FINS,
+        _P_FIN_DELTA,
+        _P_DAMPING,
+        _P_FIN_SPREAD,
+        _P_DRAG_TABLE,
+    ):
+        p[index] = 0.0
+    p[_P_DRY_MASS] = mass
+    p[_P_DRY_MOMENT] = mass * p[_P_X_PROP]
+    p[_P_CHUTE_CDA] = area
+
+    y = y0.copy()
+    y[13] = 0.0
+    t = t0
+    _, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
+    rows = [(t, diag[_D_POS], diag[_D_POS + 1], diag[_D_HEIGHT], _speed(diag))]
+    apogee = float(diag[_D_HEIGHT])
+    stage = SpentStage(
+        name=booster.name,
+        separation_time=t0,
+        mass=mass,
+        drag_area=area,
+        time=np.zeros(0),
+        position_x=np.zeros(0),
+        position_y=np.zeros(0),
+        position_z=np.zeros(0),
+        velocity_magnitude=np.zeros(0),
+    )
+    next_output = t + output_dt
+    steps = 0
+    while t < max_time - 1e-12 and diag[_D_HEIGHT] > 0.0:
+        steps += 1
+        if cancel is not None and steps % 50 == 0 and cancel():
+            raise SimulationCancelled(f"Cancelled at t={t:.3f} s")
+        h = min(dt, max_time - t)
+        y_new = _flight_rk4(t, y, h, p, launch_ecef, launch_c)
+        if not np.all(np.isfinite(y_new)):
+            raise PhysicsViolationError(f"Non-finite state of {booster.name} at t={t + h:.3f} s")
+        _, diag_new = _flight_evaluate(t + h, y_new, p, launch_ecef, launch_c)
+        if diag_new[_D_HEIGHT] <= 0.0:
+            # Straight line across the last step to the ground
+            s = float(diag[_D_HEIGHT] / (diag[_D_HEIGHT] - diag_new[_D_HEIGHT]))
+            hit = diag + s * (diag_new - diag)
+            stage.impact_time = t + s * h
+            stage.impact_speed = float(_speed(diag) + s * (_speed(diag_new) - _speed(diag)))
+            stage.landing_x = float(hit[_D_POS])
+            stage.landing_y = float(hit[_D_POS + 1])
+            stage.ground_impact = True
+            rows.append((stage.impact_time, hit[_D_POS], hit[_D_POS + 1], 0.0, stage.impact_speed))
+            break
+        t, y, diag = t + h, y_new, diag_new
+        apogee = max(apogee, float(diag[_D_HEIGHT]))
+        if t >= next_output - 1e-12 or t >= max_time - 1e-12:
+            rows.append((t, diag[_D_POS], diag[_D_POS + 1], diag[_D_HEIGHT], _speed(diag)))
+            next_output = t + output_dt
+    table = np.array(rows, dtype=np.float64)
+    stage.time = table[:, 0]
+    stage.position_x = table[:, 1]
+    stage.position_y = table[:, 2]
+    stage.position_z = np.maximum(table[:, 3], 0.0)
+    stage.velocity_magnitude = table[:, 4]
+    stage.apogee_altitude = apogee
+    return stage
+
+
+def _speed(diag: np.ndarray) -> float:
+    """Speed over the ground from a diagnostic vector, m/s."""
+    return float(np.linalg.norm(diag[_D_VEL : _D_VEL + 3]))
 
 
 def simulate_flight_6dof(
@@ -920,8 +1070,14 @@ def simulate_flight_6dof(
     parachute_fill_time: float = 1.0,
     pitch_damping: bool = True,
     wind_profile: WindProfile | Sequence[Sequence[float]] | None = None,
+    boosters: Sequence[Booster] = (),
 ) -> FlightResult6DOF:
-    """Simulate a single-stage flight with 6-DOF rigid-body dynamics.
+    """Simulate a flight with 6-DOF rigid-body dynamics.
+
+    Without ``boosters`` the vehicle is a single stage. With them it lifts off
+    on the first booster, drops each one after its burn and flies on; the
+    engine arguments of this function are then those of the last stage, which
+    is ``rocket`` itself.
 
     Args:
         rocket: Vehicle definition. It is not modified.
@@ -979,6 +1135,12 @@ def simulate_flight_6dof(
         pitch_damping: Include aerodynamic and jet damping of pitch and yaw
             rates. Off reproduces 4.0, whose only damping was the heave
             coupling of the normal force.
+        boosters: Stages below ``rocket``, in firing order (the first is at
+            the bottom). Each one carries its own engine, burn and delays; see
+            :class:`~ensim.core.rocket.Booster`. The result then also holds
+            ``stage_events`` and the fall of each dropped booster in
+            ``spent_stages``. Parachutes belong to ``rocket`` and open only
+            after the last separation and ignition.
         cancel: Optional callable polled once per step; return True to stop.
         progress: Optional callable receiving t / max_time every 200 steps.
 
@@ -1048,6 +1210,17 @@ def simulate_flight_6dof(
         raise PhysicsViolationError(str(error)) from None
     if rocket.drag_model not in ("constant", "geometry"):
         raise PhysicsViolationError("The drag model must be 'constant' or 'geometry'")
+    packing: dict[str, Any] = {
+        "cd_factor": cd_factor,
+        "wind_speed": wind_speed,
+        "wind_direction_deg": wind_direction_deg,
+        "wind_profile_top_m": wind_profile_top_m,
+        "use_wgs84": use_wgs84,
+        "launch_altitude_m": launch_altitude_m,
+        "fin_misalignment_deg": fin_misalignment_deg,
+        "pitch_damping": pitch_damping,
+        "wind_table": wind_table,
+    }
     p = _pack_parameters(
         rocket,
         thrust_vac=thrust_vac,
@@ -1055,17 +1228,54 @@ def simulate_flight_6dof(
         exit_area=exit_area,
         burn_time=burn_time,
         mdot=mdot,
-        cd_factor=cd_factor,
-        wind_speed=wind_speed,
-        wind_direction_deg=wind_direction_deg,
-        wind_profile_top_m=wind_profile_top_m,
-        use_wgs84=use_wgs84,
-        launch_altitude_m=launch_altitude_m,
-        fin_misalignment_deg=fin_misalignment_deg,
         nozzle_exit_pressure=nozzle_exit_pressure,
-        pitch_damping=pitch_damping,
-        wind_table=wind_table,
+        **packing,
     )
+
+    # Stages in firing order: the boosters from the bottom up, then the vehicle itself
+    boosters = tuple(boosters)
+    try:
+        check_stack(rocket, boosters)
+        stage_p = [
+            _pack_parameters(
+                rocket,
+                thrust_vac=booster.thrust_vac,
+                throttle=1.0,
+                exit_area=booster.exit_area,
+                burn_time=booster.burn_duration,
+                mdot=booster.mass_flow_rate,
+                nozzle_exit_pressure=booster.nozzle_exit_pressure,
+                boosters=boosters[index:],
+                **packing,
+            )
+            for index, booster in enumerate(boosters)
+        ]
+    except ValueError as error:
+        raise PhysicsViolationError(str(error)) from None
+    stage_p.append(p)
+    stage_mdot = [booster.mass_flow_rate for booster in boosters] + [mdot]
+    stage_fuel = [booster.engine.propellant_mass for booster in boosters]
+    stage_fuel.append(rocket.initial_propellant_mass)
+    # The last engine stops at the commanded time or when the tanks run dry
+    main_burn = burn_time
+    if mdot > 0.0:
+        main_burn = min(burn_time, rocket.initial_propellant_mass / mdot)
+    # Everything that changes the model happens at a time known in advance
+    schedule: list[tuple[float, str, int]] = []
+    clock = 0.0
+    for index, booster in enumerate(boosters):
+        clock += booster.burn_duration
+        schedule.append((clock, "burnout", index))
+        clock += booster.separation_delay
+        schedule.append((clock, "separation", index))
+        clock += booster.ignition_delay
+        if index + 1 < len(boosters) or main_burn > 0.0:
+            schedule.append((clock, "ignition", index + 1))
+    if main_burn > 0.0:
+        schedule.append((clock + main_burn, "burnout", len(boosters)))
+    first_burn_end = schedule[0][0] if schedule else 0.0
+    burn_end = max((time for time, kind, _ in schedule if kind == "burnout"), default=0.0)
+    staging_end = max((time for time, kind, _ in schedule if kind != "burnout"), default=-np.inf)
     chute_cda = chute_cd * np.pi * (0.5 * chute_diameter) ** 2
     drogue_cda = drogue_cd * np.pi * (0.5 * drogue_diameter) ** 2
 
@@ -1113,15 +1323,15 @@ def simulate_flight_6dof(
         return float(y[0:3] @ rail_dir)
 
     y = np.zeros(14)
-    y[13] = rocket.initial_propellant_mass
+    y[13] = stage_fuel[0]
     y = held_state(0.0, y, 0.0)
 
     t = 0.0
-    # The engine stops at the commanded time or when the tanks run dry
-    burn_end = burn_time
-    if mdot > 0.0:
-        burn_end = min(burn_time, rocket.initial_propellant_mass / mdot)
-    p[_P_POWERED] = 1.0 if burn_end > 0.0 else 0.0
+    p = stage_p[0]
+    pending = 0
+    stage_events: list[StageEvent] = []
+    dropped: list[tuple[Booster, float, np.ndarray, np.ndarray]] = []
+    p[_P_POWERED] = 1.0 if first_burn_end > 0.0 else 0.0
     history = _History(int(min(max_time, 600.0) / output_dt) + 8)
     deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
     history.append(t, y, diag)
@@ -1158,9 +1368,32 @@ def simulate_flight_6dof(
         if progress is not None and steps % 200 == 0:
             progress(t / max_time)
 
-        powered = t < burn_end - 1e-12
-        if powered != (p[_P_POWERED] > 0.5):
-            p[_P_POWERED] = 1.0 if powered else 0.0
+        # Burnout, separation and ignition change the model between steps
+        switched = False
+        while pending < len(schedule) and t >= schedule[pending][0] - 1e-12:
+            if pending > 0 and not has_lifted:
+                break  # a vehicle that stays on the pad does not stage
+            moment, kind, stage = schedule[pending]
+            pending += 1
+            switched = True
+            if kind == "separation":
+                booster = boosters[stage]
+                dropped.append((booster, moment, y.copy(), p))
+                p = stage_p[stage + 1]
+                p[_P_POWERED] = 0.0
+                y = y.copy()
+                y[13] = stage_fuel[stage + 1]
+                label = f"{booster.name} separation"
+            elif kind == "ignition":
+                p[_P_POWERED] = 1.0
+                name = boosters[stage].name if stage < len(boosters) else "Main engine"
+                label = f"{name} ignition"
+            else:
+                p[_P_POWERED] = 0.0
+                label = f"{boosters[stage].name} burnout" if stage < len(boosters) else ""
+            if label:
+                stage_events.append(StageEvent(label, moment, float(diag[_D_HEIGHT]), _speed(diag)))
+        if switched:
             deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
 
         # Hold on the pad until thrust exceeds weight along the rail
@@ -1172,25 +1405,25 @@ def simulate_flight_6dof(
                 liftoff_time = t
             else:
                 step = min(dt, max_time - t)
-                if t < burn_end < t + step:
-                    step = burn_end - t
+                if t < first_burn_end < t + step:
+                    step = first_burn_end - t
                 if diag[_D_THRUST] > 0.0:
-                    y[13] = max(0.0, y[13] - mdot * step)
+                    y[13] = max(0.0, y[13] - stage_mdot[0] * step)
                 t += step
                 y = held_state(t, y, 0.0)
                 deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
                 if t >= next_output - 1e-12 or t >= max_time - 1e-12:
                     history.append(t, y, diag)
                     next_output = t + output_dt
-                if burn_end <= t + 1e-12 and not has_burnout:
+                if first_burn_end <= t + 1e-12 and not has_burnout:
                     has_burnout = True
                     burnout_time = t
                 continue
 
-        # Step size, landing exactly on burnout
+        # Step size, landing exactly on the next burnout, separation or ignition
         h_cap = max_time - t
-        if powered:
-            h_cap = min(h_cap, burn_end - t)
+        if pending < len(schedule):
+            h_cap = min(h_cap, schedule[pending][0] - t)
         if on_rail:
             # The rail constraint is applied between steps, which is first-order
             # accurate, so steps on the rail are a tenth of the normal step.
@@ -1253,17 +1486,22 @@ def simulate_flight_6dof(
         z_new = diag_new[_D_HEIGHT]
 
         # Apogee: vertical velocity changes sign, refined with the cubic in time
-        if not has_apogee and t > liftoff_time and vz_old > 0.0 >= vz_new:
+        # A stage that lights after the vehicle has turned over can lift it to a
+        # second, higher apogee, so the search stays open until staging is over.
+        searching = not has_apogee or apogee_time < staging_end
+        if searching and t > liftoff_time and vz_old > 0.0 >= vz_new:
             s = float(np.clip(vz_old / (vz_old - vz_new), 0.0, 1.0))
             s2 = s * s
             s3 = s2 * s
-            apogee_time = t + s * h
-            apogee_alt = (
+            top = (
                 (2.0 * s3 - 3.0 * s2 + 1.0) * z_old
                 + (s3 - 2.0 * s2 + s) * h * vz_old
                 + (-2.0 * s3 + 3.0 * s2) * z_new
                 + (s3 - s2) * h * vz_new
             )
+            if not has_apogee or top > apogee_alt:
+                apogee_time = t + s * h
+                apogee_alt = top
             has_apogee = True
 
         if z_new > 1.0:
@@ -1303,12 +1541,13 @@ def simulate_flight_6dof(
             next_output = t + output_dt
 
         # Parachute deployment and inflation change the model between steps
-        if has_apogee and drogue_cda > 0.0 and not drogue_deployed:
+        recovery = has_apogee and t >= staging_end - 1e-12
+        if recovery and drogue_cda > 0.0 and not drogue_deployed:
             drogue_deployed = True
             drogue_time = t
         main_altitude_reached = z_new <= main_deploy_altitude_m
         deploy_now = main_altitude_reached or (deploy_at_apogee and drogue_cda == 0.0)
-        if has_apogee and chute_cda > 0.0 and not chute_deployed and deploy_now:
+        if recovery and chute_cda > 0.0 and not chute_deployed and deploy_now:
             chute_deployed = True
             deploy_time = t
 
@@ -1318,6 +1557,13 @@ def simulate_flight_6dof(
         if canopy_cda != p[_P_CHUTE_CDA]:
             p[_P_CHUTE_CDA] = canopy_cda
             deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
+
+    spent_stages = [
+        _fly_spent(
+            booster, when, state, stack_p, dt, output_dt, max_time, launch_ecef, launch_c, cancel
+        )
+        for booster, when, state, stack_p in dropped
+    ]
 
     n = history.n
     times = history.t[:n]
@@ -1405,4 +1651,6 @@ def simulate_flight_6dof(
         landing_x=landing[0] if landing else None,
         landing_y=landing[1] if landing else None,
         forced_min_steps=forced_min_steps,
+        stage_events=stage_events,
+        spent_stages=spent_stages,
     )

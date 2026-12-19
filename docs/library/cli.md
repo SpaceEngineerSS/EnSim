@@ -66,6 +66,27 @@ Reads the engine, rocket, recovery and environment sections of the project.
 writes the time histories of the flight, and `--trajectory flight.kml` its
 track for a map viewer, placed at the latitude and longitude of the project.
 
+A project with boosters is flown stage by stage, and the output adds the
+events and where each booster comes down:
+
+```console
+$ ensim run two_stage_sounding_rocket.ensim --flight
+…
+Flight (Two-stage sounding rocket, 17.80 kg, 2 stages)
+  apogee                   10201.5 m at 47.8 s
+  max velocity               389.2 m/s (Mach 1.26)
+  max acceleration            7.17 g
+  max q                      62.72 kPa
+  booster burnout             6.28 s at 1126 m, 337.0 m/s
+  booster separation          6.78 s at 1285 m, 310.4 m/s
+  main engine ignition        7.78 s at 1569 m, 267.4 m/s
+  main engine burnout        26.67 s
+  landing                     43.4 m E, 1565.9 m N after 451.5 s
+  booster landing            188.8 m E, 128.0 m N after 63.6 s at 29.4 m/s
+```
+
+With `--json` the flight holds `stage_events` and `boosters` as well.
+
 ## In scripts and CI
 
 Exit status is 0 on success, 1 when the inputs are invalid or a solver does not

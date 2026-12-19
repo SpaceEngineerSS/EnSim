@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from ensim.core.project_manager import ProjectData, ProjectManager
+from ensim.core.project_manager import BoosterData, ProjectData, ProjectManager
 
 if TYPE_CHECKING:
     import numpy as np
 
     from ensim.core.engine import EngineInputs, EngineResult
     from ensim.core.geometry import ChamberContour
-    from ensim.core.rocket import Rocket
+    from ensim.core.rocket import Booster, Rocket
 
 from .tasks import TaskRunner
 
@@ -125,16 +125,36 @@ class Workspace(QObject):
         self.modified_changed.emit(False)
 
     def update(self, section: str, **values: Any) -> None:
-        """Set fields of ``engine``, ``rocket``, ``recovery`` or ``environment``."""
+        """Set fields of ``engine``, ``rocket``, ``recovery`` or ``environment``.
+
+        ``boosters.0``, ``boosters.1`` and so on name one booster of a staged vehicle.
+        """
         before, after = self._set(section, values)
         if before:
             self._record(section, before, after)
 
+    def set_boosters(self, boosters: list[BoosterData]) -> None:
+        """Replace the list of boosters, as when one is added or removed."""
+        before, after = self._set("boosters", {"all": boosters})
+        if before:
+            self._record("boosters", before, after, merge=False)
+
     def _set(self, section: str, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         """Write the values that differ; returns what they were and what they are now."""
-        target = getattr(self.data, section)
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
+        if section == "boosters":
+            # The whole list is one value; copies keep the history from aliasing it
+            if self.data.boosters != values["all"]:
+                before["all"] = [replace(booster) for booster in self.data.boosters]
+                after["all"] = [replace(booster) for booster in values["all"]]
+                self.data.boosters = [replace(booster) for booster in values["all"]]
+            values = {}
+            target = None
+        elif section.startswith("boosters."):
+            target = self.data.boosters[int(section.partition(".")[2])]
+        else:
+            target = getattr(self.data, section)
         for key, value in values.items():
             old = getattr(target, key)
             if old != value:
@@ -146,7 +166,7 @@ class Workspace(QObject):
             self.project.mark_modified()
             if not was:
                 self.modified_changed.emit(True)
-            if section in ("rocket", "recovery"):
+            if section in ("rocket", "recovery") or section.startswith("boosters"):
                 self.rocket_changed.emit()
             if section == "engine" and self.result is not None:
                 self.engine_outdated.emit(not self.engine_is_current())
@@ -154,11 +174,14 @@ class Workspace(QObject):
 
     # undo and redo
 
-    def _record(self, section: str, before: dict[str, Any], after: dict[str, Any]) -> None:
-        now = time.monotonic()
+    def _record(
+        self, section: str, before: dict[str, Any], after: dict[str, Any], merge: bool = True
+    ) -> None:
+        now = time.monotonic() if merge else -1.0
         last = self._undo[-1] if self._undo else None
         if (
-            last is not None
+            merge
+            and last is not None
             and last[0] == section
             and set(last[2]) == set(after)
             and now - last[3] < self.MERGE_WINDOW
@@ -298,6 +321,10 @@ class Workspace(QObject):
 
     def rocket(self) -> Rocket:
         return self.project.build_rocket()
+
+    def boosters(self) -> list[Booster]:
+        """Stages below the vehicle, in firing order; empty for a single stage."""
+        return self.project.build_boosters()
 
     def snapshot(self) -> dict[str, Any]:
         """Engine inputs and headline results, for the comparison table."""

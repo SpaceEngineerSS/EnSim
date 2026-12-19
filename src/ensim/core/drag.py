@@ -19,13 +19,14 @@ change of axial force with angle of attack.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from numba import njit
 
 from ensim.core.mission import atmosphere_properties
-from ensim.core.rocket import FIN_PROFILES, NoseShape, Rocket
+from ensim.core.rocket import FIN_PROFILES, Booster, NoseShape, Rocket
 
 MACH_STEP = 0.02
 MACH_MAX = 5.0
@@ -292,41 +293,52 @@ class DragBuildup:
     reference_area: float
 
     @classmethod
-    def from_rocket(cls, rocket: Rocket) -> DragBuildup:
-        nose, body, fin = rocket.nose, rocket.body, rocket.fins.fin
+    def from_rocket(cls, rocket: Rocket, boosters: Sequence[Booster] = ()) -> DragBuildup:
+        """Build-up of ``rocket``, with ``boosters`` attached below it if any.
+
+        A booster lengthens the body, which adds wetted area and lowers the
+        friction coefficient through the Reynolds number, and adds its fins.
+        """
+        nose, body = rocket.nose, rocket.body
         diameter = rocket.reference_diameter
         area = rocket.reference_area
-        length = rocket.total_length
+        length = rocket.total_length + sum(booster.body.length for booster in boosters)
         if diameter <= 0.0 or length <= 0.0 or nose.length <= 0.0:
             raise ValueError("The drag build-up needs a nose, a length and a diameter")
         if rocket.surface_roughness < 0.0:
             raise ValueError("Surface roughness cannot be negative")
-        if fin.profile not in FIN_PROFILES:
-            raise ValueError(f"Fin profile must be one of {', '.join(FIN_PROFILES)}")
+        fin_sets = [rocket.fins] + [booster.fins for booster in boosters if booster.fins.count > 0]
+        for fins in fin_sets:
+            if fins.fin.profile not in FIN_PROFILES:
+                raise ValueError(f"Fin profile must be one of {', '.join(FIN_PROFILES)}")
 
         wetted_body = nose_wetted_area(nose.shape, nose.length, nose.diameter) + body.wetted_area
-        wetted_fins = 2.0 * rocket.fins.total_area
-        chord = fin.mac
-        thickness_factor = 1.0 + 2.0 * fin.thickness / chord if chord > 0.0 else 1.0
-        friction_area_ratio = (
-            (1.0 + diameter / (2.0 * length)) * wetted_body + thickness_factor * wetted_fins
-        ) / area
+        for booster in boosters:
+            wetted_body += booster.body.wetted_area
+        wetted_fins = 0.0
+        for fins in fin_sets:
+            chord = fins.fin.mac
+            thickness_factor = 1.0 + 2.0 * fins.fin.thickness / chord if chord > 0.0 else 1.0
+            wetted_fins += thickness_factor * (2.0 * fins.total_area)
+        friction_area_ratio = ((1.0 + diameter / (2.0 * length)) * wetted_body + wetted_fins) / area
 
         mach = MACH_GRID
         nose_cd = nose_pressure_cd(nose.shape, nose.fineness_ratio, mach) * (
             (nose.diameter / diameter) ** 2
         )
         base = base_cd(mach)
-        if fin.profile == "square":
-            leading, trailing = stagnation_cd(mach), base
-        elif fin.profile == "rounded":
-            leading, trailing = rounded_edge_cd(mach), 0.5 * base
-        else:
-            leading, trailing = rounded_edge_cd(mach), 0.0 * base
-        # Cross-flow principle for a swept leading edge, eq. (3.91)
-        leading = leading * np.cos(np.radians(fin.sweep_angle)) ** 2
-        frontal = rocket.fins.count * fin.thickness * fin.span
-        fins_cd = (leading + trailing) * frontal / area
+        fins_cd = np.zeros(mach.size)
+        for fins in fin_sets:
+            if fins.fin.profile == "square":
+                leading, trailing = stagnation_cd(mach), base
+            elif fins.fin.profile == "rounded":
+                leading, trailing = rounded_edge_cd(mach), 0.5 * base
+            else:
+                leading, trailing = rounded_edge_cd(mach), 0.0 * base
+            # Cross-flow principle for a swept leading edge, eq. (3.91)
+            leading = leading * np.cos(np.radians(fins.fin.sweep_angle)) ** 2
+            frontal = fins.count * fins.fin.thickness * fins.fin.span
+            fins_cd = fins_cd + (leading + trailing) * frontal / area
 
         return cls(
             friction_area_ratio=float(friction_area_ratio),

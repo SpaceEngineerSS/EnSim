@@ -50,6 +50,8 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "FlightResult6DOF",
         "PhysicsViolationError",
         "SimulationCancelled",
+        "SpentStage",
+        "StageEvent",
         "simulate_flight_6dof",
     ),
     "geodesy": (
@@ -100,6 +102,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     "recovery": ("Parachute", "estimate_descent", "size_parachute"),
     "rocket": (
         "BodyTube",
+        "Booster",
         "EngineMount",
         "Fin",
         "FinSet",

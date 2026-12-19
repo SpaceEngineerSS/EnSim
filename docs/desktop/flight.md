@@ -49,10 +49,17 @@ inside the project, so the file does not have to travel with it.
 **Summary.** Apogee, maximum speed and Mach number, maximum sensed
 acceleration, maximum dynamic pressure and distance from the pad at landing,
 followed by an event table: liftoff, burnout, apogee, parachute openings and
-impact.
+impact. A vehicle with [boosters](vehicle.md#boosters) adds the burnout and
+separation of each, the ignition that follows, and where each one lands.
 
 **Trajectory.** Altitude against ground distance, and the ground track seen
-from above.
+from above. Dashed lines are dropped boosters, from separation to the ground.
+
+<figure markdown>
+![Flight of a two-stage vehicle](../assets/screens/flight_staged.png)
+<figcaption>The two-stage example: the booster separates at 1.3 km and falls
+back near the pad while the vehicle climbs to 10 km.</figcaption>
+</figure>
 
 **Histories.** Altitude, Mach number, thrust and drag, and angle of attack
 against time. The dashed line marks apogee.

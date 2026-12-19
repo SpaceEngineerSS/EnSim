@@ -16,6 +16,31 @@ This project follows [Semantic Versioning](https://semver.org/).
   The Composition view marks where each species ends up at the exit, and
   results carry `exit_composition`.
 
+- Staged vehicles in the 6-DOF flight. A vehicle can carry boosters below it:
+  stages of the same diameter with their own fins, tanks and engine, which
+  fire first and are dropped. The stack has its own mass, centre of gravity,
+  Barrowman centre of pressure from every fin set, pitch damping and drag
+  build-up; burnout, separation and ignition fall between integration steps;
+  each dropped booster is followed to the ground as a point mass. In a
+  drag-free vertical flight the speed at the last burnout matches the rocket
+  equation to 0.02 %. Single-stage flights are unchanged to the last bit.
+
+### Added
+
+- Desktop: a Boosters tab on the Vehicle page to add, edit and remove
+  boosters, with the liftoff mass, thrust to weight and static margin of the
+  vehicle on the pad. The drawing shows the whole stack, the Flight page lists
+  the stage events and draws the fall of each booster, and reports, the CSV
+  and KML exports and dispersion studies include the stages. The delta-v
+  calculator that was called Stages is now the Delta-v tab.
+- Library: `Booster` in `ensim.core.rocket`, `boosters=` in
+  `simulate_flight_6dof`, `stage_events` and `spent_stages` in the result,
+  and `stack_stability_margin` and `calculate_stack_cp` in `ensim.core.aero`.
+- Project files: an optional `boosters` list. Files without it are untouched,
+  and versions before 4.2 open a staged file as the vehicle alone.
+- `ensim run --flight` reports stage events and booster landings.
+- Example project `two_stage_sounding_rocket.ensim`.
+
 ### Documentation
 
 - The nozzle pages said the frozen expansion is one or two per cent below the

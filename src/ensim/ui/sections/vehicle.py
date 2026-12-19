@@ -18,10 +18,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ensim.core.aero import analyze_rocket
+from ensim.core.aero import analyze_rocket, calculate_stack_cp
 from ensim.core.constants import G0
 from ensim.core.drag import SURFACE_FINISHES, DragBuildup, drag_curve
-from ensim.core.rocket import NoseShape
+from ensim.core.rocket import NoseShape, stack_cg, stack_stations
 from ensim.core.staging import (
     create_custom_vehicle,
     create_heavy_lift_reference,
@@ -34,6 +34,7 @@ from ..units import UNITS, fmt
 from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, connect_all, hint
 from ..widgets.plot import PlotCanvas
 from .base import Section, caption, metric_row, tabs
+from .boosters import BoostersView
 
 
 def nose_profile(
@@ -64,6 +65,8 @@ class VehicleSection(Section):
     def build(self) -> None:
         self._loading = False
         self._drag = None
+        self._stack = []  # (booster, station of its forward end) on the pad, firing order
+        self._marks = (0.0, 0.0, 0.0)  # CG full, CG empty and CP shown in the diagram
         self._redraw = QTimer(self)
         self._redraw.setSingleShot(True)
         self._redraw.setInterval(150)
@@ -199,12 +202,15 @@ class VehicleSection(Section):
         self.drag_model.currentIndexChanged.connect(lambda _i: self._toggle_drag())
 
         self.stages = StagesView()
+        self.boosters = BoostersView(self.workspace)
+        self.boosters.edited.connect(self._redraw.start)
         self.split(
             form,
             tabs(
                 ("Design", self._design_view()),
                 ("Drag", self._drag_view()),
-                ("Stages", self.stages),
+                ("Boosters", self.boosters),
+                ("Delta-v", self.stages),
             ),
         )
         self.workspace.project_loaded.connect(self.load_from_project)
@@ -300,6 +306,7 @@ class VehicleSection(Section):
             self._toggle_drogue(rec.dual_deploy)
         finally:
             self._loading = False
+        self.boosters.load()
         self._redraw.stop()
         self._update_design()
 
@@ -351,6 +358,7 @@ class VehicleSection(Section):
         try:
             self._rocket = self.workspace.rocket()
             self._aero = analyze_rocket(self._rocket)
+            boosters = self.workspace.boosters()
         except ValueError as error:
             self.design_note.setText(str(error))
             return
@@ -362,6 +370,26 @@ class VehicleSection(Section):
         self.m_wet.set_value(rocket.wet_mass)
         result = self.workspace.result if self.workspace.engine_is_current() else None
         notes = []
+        # The diagram shows the vehicle as it stands on the pad
+        self._stack = []
+        self._marks = (
+            rocket.get_cg_from_propellant(rocket.engine.propellant_mass),
+            rocket.get_cg_from_propellant(0.0),
+            cp,
+        )
+        if boosters and self.boosters.summarise(rocket, boosters) is None:
+            self._stack = list(zip(boosters, stack_stations(rocket, boosters), strict=True))
+            self._marks = (
+                stack_cg(rocket, boosters, full=True),
+                stack_cg(rocket, boosters, full=False),
+                calculate_stack_cp(rocket, boosters)[0],
+            )
+            notes.append(
+                f"The figures above are for {rocket.name} alone, after the last separation; "
+                "the Boosters tab has the vehicle on the pad."
+            )
+        elif boosters:
+            notes.append("A booster is not valid yet; see the Boosters tab.")
         if result is None or result.vacuum.mass_flow_rate is None:
             self.m_tw.set_value(None)
             self.m_burn.set_value(None)
@@ -398,14 +426,24 @@ class VehicleSection(Section):
             coast = drag_curve(rocket, mach)
             burning = None if exit_area is None else drag_curve(rocket, mach, exit_area=exit_area)
             parts = None
+            stacked = None
             if rocket.drag_model == "geometry":
                 buildup = DragBuildup.from_rocket(rocket)
                 rows = [buildup.components(float(m)) for m in mach]
                 parts = {key: np.array([row[key] for row in rows]) for key in rows[0]}
+                if self._stack:
+                    whole = DragBuildup.from_rocket(rocket, [b for b, _ in self._stack])
+                    stacked = np.array([whole.coefficient(float(m)) for m in mach])
         except ValueError as error:
             self.drag_note.setText(str(error))
             return
-        self._drag = {"mach": mach, "coast": coast, "burning": burning, "parts": parts}
+        self._drag = {
+            "mach": mach,
+            "coast": coast,
+            "burning": burning,
+            "parts": parts,
+            "stacked": stacked,
+        }
         peak = int(np.argmax(coast))
         self.m_cd_low.set_value(float(np.interp(0.3, mach, coast)))
         self.m_cd_peak.set_value(float(coast[peak]))
@@ -429,6 +467,8 @@ class VehicleSection(Section):
         data = {"mach": d["mach"], "cd_coasting": d["coast"]}
         if d["burning"] is not None:
             data["cd_burning"] = d["burning"]
+        if d["stacked"] is not None:
+            data["cd_with_boosters_coasting"] = d["stacked"]
         if d["parts"] is not None:
             for key in ("friction", "nose", "fins", "base"):
                 data[f"cd_{key}"] = d["parts"][key]
@@ -463,6 +503,15 @@ class VehicleSection(Section):
                 linestyle=(0, (4, 3)),
                 label="Total, engine burning",
             )
+        if d["stacked"] is not None:
+            ax.plot(
+                d["mach"],
+                d["stacked"],
+                color=p.text,
+                linewidth=1.2,
+                linestyle=(0, (1, 2)),
+                label="Total with boosters, coasting",
+            )
         ax.plot(d["mach"], d["coast"], color=p.signal, linewidth=1.8, label="Total, coasting")
         ax.set_xlim(0.0, 3.0)
         ax.set_ylim(0.0, None)
@@ -478,12 +527,21 @@ class VehicleSection(Section):
         rocket = self._rocket
         radius = rocket.reference_diameter / 2.0
         xn, rn = nose_profile(rocket.nose.shape, rocket.nose.length, radius)
-        end = rocket.total_length
+        end = self._stack_end()
         return np.concatenate([xn, [rocket.nose.length, end]]), np.concatenate(
             [rn, [radius, radius]]
         )
 
+    def _stack_end(self) -> float:
+        """Station of the aft end of the vehicle on the pad, m."""
+        if self._stack:
+            booster, station = self._stack[0]
+            return station + booster.body.length
+        return self._rocket.total_length
+
     def _render(self, figure) -> None:
+        from matplotlib.patches import Rectangle
+
         p = theme.current()
         rocket = self._rocket
         scale = UNITS.show(1.0, Quantity.LENGTH)
@@ -493,47 +551,53 @@ class VehicleSection(Section):
         ax.fill_between(x * scale, r * scale, -r * scale, color=p.raised, linewidth=0)
         ax.plot(x * scale, r * scale, color=p.text, linewidth=1.2)
         ax.plot(x * scale, -r * scale, color=p.text, linewidth=1.2)
-        end = rocket.total_length
+        end = self._stack_end()
         ax.plot([end * scale] * 2, [-r[-1] * scale, r[-1] * scale], color=p.text, linewidth=1.2)
-        ax.plot(
-            [rocket.nose.length * scale] * 2,
-            [-r[-1] * scale, r[-1] * scale],
-            color=p.line_strong,
-            linewidth=0.8,
-        )
-
-        fin = rocket.fins.fin
-        root_le = rocket.fins.position
-        sweep = np.tan(np.radians(fin.sweep_angle)) * fin.span
-        radius = rocket.reference_diameter / 2.0
-        for sign in (1.0, -1.0):
-            fx = np.array(
-                [
-                    root_le,
-                    root_le + sweep,
-                    root_le + sweep + fin.tip_chord,
-                    root_le + fin.root_chord,
-                ]
-            )
-            fy = sign * np.array([radius, radius + fin.span, radius + fin.span, radius])
-            ax.fill(fx * scale, fy * scale, color=p.surface, edgecolor=p.text, linewidth=1.2)
-
-        tank_start = rocket.engine.position - rocket.engine.tank_length / 2.0
-        ax.add_patch(
-            __import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
-                (tank_start * scale, -0.6 * radius * scale),
-                rocket.engine.tank_length * scale,
-                1.2 * radius * scale,
-                facecolor="none",
-                edgecolor=p.muted,
+        # The nose joint, then the plane each booster separates at
+        joints = [rocket.nose.length] + [station for _, station in self._stack]
+        for joint in joints:
+            ax.plot(
+                [joint * scale] * 2,
+                [-r[-1] * scale, r[-1] * scale],
+                color=p.line_strong,
                 linewidth=0.8,
-                linestyle=(0, (3, 2)),
             )
-        )
-        cg_full = rocket.get_cg_from_propellant(rocket.engine.propellant_mass)
-        cg_dry = rocket.get_cg_from_propellant(0.0)
-        cp = self._aero.cp_total
-        marker_y = (radius + fin.span) * 1.25 * scale
+
+        radius = rocket.reference_diameter / 2.0
+        fin_sets = [(rocket.fins.fin, rocket.fins.position)]
+        tanks = [(rocket.engine.position - rocket.engine.tank_length / 2.0, rocket.engine)]
+        for booster, station in self._stack:
+            aft = station + booster.body.length
+            if booster.fins.count > 0:
+                fin_sets.append((booster.fins.fin, aft - booster.fins.fin.root_chord))
+            tanks.append((aft - booster.engine.tank_length, booster.engine))
+        for fin, root_le in fin_sets:
+            sweep = np.tan(np.radians(fin.sweep_angle)) * fin.span
+            for sign in (1.0, -1.0):
+                fx = np.array(
+                    [
+                        root_le,
+                        root_le + sweep,
+                        root_le + sweep + fin.tip_chord,
+                        root_le + fin.root_chord,
+                    ]
+                )
+                fy = sign * np.array([radius, radius + fin.span, radius + fin.span, radius])
+                ax.fill(fx * scale, fy * scale, color=p.surface, edgecolor=p.text, linewidth=1.2)
+        for tank_start, engine in tanks:
+            ax.add_patch(
+                Rectangle(
+                    (tank_start * scale, -0.6 * radius * scale),
+                    engine.tank_length * scale,
+                    1.2 * radius * scale,
+                    facecolor="none",
+                    edgecolor=p.muted,
+                    linewidth=0.8,
+                    linestyle=(0, (3, 2)),
+                )
+            )
+        cg_full, cg_dry, cp = self._marks
+        marker_y = (radius + max(fin.span for fin, _ in fin_sets)) * 1.25 * scale
         for value, label, color in (
             (cg_full, "CG", p.text),
             (cg_dry, "CG empty", p.muted),
@@ -562,9 +626,11 @@ class VehicleSection(Section):
         ax.set_yticks([])
         ax.spines["left"].set_visible(False)
         ax.grid(axis="y", visible=False)
+        stages = f", {len(self._stack) + 1} stages" if self._stack else ""
         ax.set_title(
-            f"{rocket.name}   {fmt(UNITS.show(rocket.total_length, Quantity.LENGTH))} {unit} long, "
+            f"{rocket.name}   {fmt(UNITS.show(end, Quantity.LENGTH))} {unit} long, "
             f"{fmt(UNITS.show(rocket.reference_diameter, Quantity.LENGTH))} {unit} diameter"
+            f"{stages}"
         )
 
     def report_figures(self) -> list[tuple[str, object, float]]:

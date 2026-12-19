@@ -236,9 +236,11 @@ class Metric(QFrame):
         unit: str = "",
         digits: int = 4,
         integer: bool = False,
+        units: dict[UnitSystem, str] | None = None,
     ):
         super().__init__()
         self._quantity = quantity
+        self._overrides = units
         self._unit = unit
         self._digits = digits
         self._integer = integer
@@ -265,10 +267,12 @@ class Metric(QFrame):
             UNITS.changed.connect(lambda _system: self._refresh_units())
 
     def _unit_text(self) -> str:
-        return UNITS.unit(self._quantity) if self._quantity else self._unit
+        return UNITS.unit(self._quantity, self._overrides) if self._quantity else self._unit
 
     def _display(self, value_si: float) -> float:
-        return UNITS.show(value_si, self._quantity) if self._quantity else value_si
+        if self._quantity is None:
+            return value_si
+        return UNITS.show(value_si, self._quantity, self._unit_text())
 
     def set_value(self, value_si: float | None) -> None:
         self._si = value_si

@@ -163,6 +163,35 @@ sounding.at(4000)                                   # (18.9 m/s, 289.7 deg)
 flight = simulate_flight_6dof(rocket, ..., wind_profile=sounding)
 ```
 
+A booster is a stage below the rocket that fires first and is dropped:
+
+```python
+from ensim.core.rocket import BodyTube, Booster, EngineMount, Fin, FinSet
+
+booster = Booster(
+    name="Booster",
+    body=BodyTube(length=1.0, diameter=0.12, mass=1.6),      # the rocket's diameter
+    fins=FinSet(fin=Fin(root_chord=0.30, tip_chord=0.12, span=0.20, sweep_angle=35),
+                count=4, mass=0.8),
+    engine=EngineMount(engine_mass_dry=2.4, fuel_mass=4.0, oxidizer_mass=0.0,
+                       tank_length=0.6),
+    thrust_vac=1500.0, isp_vac=240.0, exit_area=0.0028,
+    separation_delay=0.5,           # s from its burnout to separation
+    ignition_delay=1.0,             # s from separation to the next ignition
+)
+flight = simulate_flight_6dof(rocket, ..., boosters=[booster], max_time=900)
+flight.apogee_altitude                       # 12710 m, against 6279 m alone
+[(e.name, e.time) for e in flight.stage_events]
+# Booster burnout 6.28 s, Booster separation 6.78 s, Main engine ignition 7.78 s
+spent = flight.spent_stages[0]               # the booster, as a point mass
+spent.landing_x, spent.landing_y, spent.impact_speed   # 196 m east, 133 m north, 29.4 m/s
+```
+
+The engine arguments of `simulate_flight_6dof` are then those of the last
+stage, the rocket itself. Several boosters are given in firing order, the
+first one at the bottom. `stack_stability_margin(rocket, [booster])` in
+`ensim.core.aero` gives the static margin on the pad, 1.98 calibres here.
+
 The result holds full time histories (`time`, `position_z`, `mach`,
 `angle_of_attack`, `thrust`, …) at `output_dt` spacing.
 `ensim.core.flight_export.write_flight_csv(flight, "flight.csv")` writes them
@@ -196,7 +225,7 @@ wind: one speed factor and one turn per flight, applied to every level.
 current one. On Windows and macOS, call the study from inside
 `if __name__ == "__main__":` when more than one process is used.
 
-## Stages
+## Ideal delta-v
 
 ```python
 from ensim.core.staging import create_medium_lift_reference

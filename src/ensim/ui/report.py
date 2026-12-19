@@ -63,6 +63,22 @@ def collect(workspace: Workspace) -> dict:
             "landing_east_m": flight.landing_x,
             "landing_north_m": flight.landing_y,
         }
+        if flight.spent_stages:
+            out["flight"]["stage_events"] = [asdict(event) for event in flight.stage_events]
+            out["flight"]["boosters"] = [
+                {
+                    "name": stage.name,
+                    "separation_time_s": stage.separation_time,
+                    "mass_kg": stage.mass,
+                    "drag_area_m2": stage.drag_area,
+                    "apogee_m": stage.apogee_altitude,
+                    "landing_east_m": stage.landing_x,
+                    "landing_north_m": stage.landing_y,
+                    "impact_time_s": stage.impact_time,
+                    "impact_speed_m_s": stage.impact_speed,
+                }
+                for stage in flight.spent_stages
+            ]
     dispersion = workspace.results.get("dispersion")
     if dispersion is not None:
         out["dispersion"] = {
@@ -85,8 +101,9 @@ def write_json(workspace: Workspace, path: Path) -> None:
 
 
 def _vehicle_blocks(workspace: Workspace) -> list[Block]:
-    from ensim.core.aero import analyze_rocket
+    from ensim.core.aero import analyze_rocket, stack_stability_margin
     from ensim.core.drag import DragBuildup
+    from ensim.core.rocket import check_stack, stack_stations
 
     try:
         rocket = workspace.rocket()
@@ -123,9 +140,69 @@ def _vehicle_blocks(workspace: Workspace) -> list[Block]:
         ["Static margin, empty", f"{empty_margin:.2f} cal"],
         ["Drag coefficient", drag],
     ]
-    return [
+    blocks: list[Block] = [
         ("heading", f"Vehicle: {rocket.name}"),
         ("table", ["Property", "Value"], rows),
+    ]
+    try:
+        boosters = workspace.boosters()
+        check_stack(rocket, boosters)
+    except ValueError:
+        boosters = []
+    if boosters:
+        liftoff = rocket.wet_mass + sum(booster.wet_mass for booster in boosters)
+        blocks.append(
+            (
+                "text",
+                f"The table above is the vehicle after the last separation. It lifts off on "
+                f"{len(boosters)} booster{'s' if len(boosters) > 1 else ''} at "
+                f"{liftoff:.3f} kg, {stack_stations(rocket, boosters)[0] + boosters[0].body.length:.3f} m "
+                f"long, with a static margin of "
+                f"{stack_stability_margin(rocket, boosters, full=True):.2f} cal at liftoff and "
+                f"{stack_stability_margin(rocket, boosters, full=False):.2f} cal when the first "
+                "booster is empty. Boosters in firing order:",
+            )
+        )
+        stage_rows = []
+        for booster in boosters:
+            fins = (
+                f"{booster.fins.count}, span {booster.fins.fin.span:.3f} m"
+                if booster.fins.count > 0
+                else "none"
+            )
+            area = booster.descent_drag_area
+            stage_rows.append(
+                [
+                    booster.name,
+                    f"{booster.body.length:.3f}",
+                    f"{booster.dry_mass:.3f}",
+                    f"{booster.engine.propellant_mass:.3f}",
+                    f"{booster.thrust_vac:.0f}",
+                    f"{booster.isp_vac:.1f}",
+                    f"{booster.burn_duration:.2f}",
+                    fins,
+                    f"{booster.tumbling_drag_area if area is None else area:.3f}",
+                ]
+            )
+        blocks.append(
+            (
+                "table",
+                [
+                    "Booster",
+                    "Length, m",
+                    "Empty, kg",
+                    "Propellant, kg",
+                    "Thrust vac, N",
+                    "Isp vac, s",
+                    "Burn, s",
+                    "Fins",
+                    "Descent Cd A, m²",
+                ],
+                stage_rows,
+            )
+        )
+    return [
+        *blocks,
         ("figure", "vehicle", "Vehicle with the centres of gravity and pressure."),
         ("figure", "drag", "Drag coefficient against Mach number at sea level."),
     ]
@@ -186,8 +263,28 @@ def _flight_blocks(workspace: Workspace, data: dict) -> list[Block]:
                 f"{flight.velocity_magnitude[index]:.1f}",
             ]
         )
+    blocks.append(("table", ["Event", "Time, s", "Height, m", "Speed, m/s"], rows))
+    landed = [stage for stage in flight.spent_stages if stage.ground_impact]
+    if flight.spent_stages:
+        sentences = [
+            f"{stage.name} came down {stage.landing_x:.1f} m east and {stage.landing_y:.1f} m "
+            f"north of the pad at {stage.impact_time:.1f} s, at {stage.impact_speed:.1f} m/s"
+            for stage in landed
+        ]
+        sentences += [
+            f"{stage.name} was still falling at the time limit"
+            for stage in flight.spent_stages
+            if not stage.ground_impact
+        ]
+        blocks.append(
+            (
+                "text",
+                "Dropped boosters fall as point masses with a fixed drag area: "
+                + "; ".join(sentences)
+                + ".",
+            )
+        )
     blocks += [
-        ("table", ["Event", "Time, s", "Height, m", "Speed, m/s"], rows),
         ("figure", "trajectory", "Flight profile and ground track."),
         ("figure", "histories", "Time histories of the flight."),
     ]

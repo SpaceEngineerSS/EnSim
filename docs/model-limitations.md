@@ -81,8 +81,14 @@ A converged answer is not a safe design.
 - Wind is steady: a power-law profile up to 1 km, or a table of speed and
   direction against height loaded from a file. No gusts and no turbulence, and
   the same profile applies at any distance from the pad.
-- Staged vehicles are sized with the rocket equation and not flown in six
-  degrees of freedom.
+- Staged vehicles are serial stages of one diameter. Stages of a different
+  diameter, strap-on boosters, interstages and hot staging are not modelled,
+  separation gives no impulse, and the fins of one stage do not disturb the
+  flow on the next.
+- A dropped booster falls as a point mass with a fixed drag area. The default
+  is a tumbling cylinder; how a real booster falls depends on whether it
+  tumbles, and its landing point is uncertain by more than the wind alone
+  would suggest.
 
 ## Uncertainty and optimisation
 

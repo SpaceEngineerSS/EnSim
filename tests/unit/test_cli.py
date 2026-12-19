@@ -92,3 +92,26 @@ def test_package_version_matches_pyproject():
     pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
     with pyproject.open("rb") as handle:
         assert tomllib.load(handle)["project"]["version"] == __version__
+
+
+def test_run_reports_the_stages_of_a_staged_project(tmp_path, capsys):
+    project = str(EXAMPLES / "two_stage_sounding_rocket.ensim")
+    target = tmp_path / "out.json"
+    track = tmp_path / "flight.kml"
+    assert main(["run", project, "--flight", "--trajectory", str(track)]) == 0
+    text = capsys.readouterr().out
+    assert "2 stages" in text
+    for label in ("booster burnout", "booster separation", "main engine ignition"):
+        assert label in text
+    assert "booster landing" in text and "main engine burnout" in text
+    assert "Booster, dropped" in track.read_text(encoding="utf-8")
+    assert main(["run", project, "--flight", "--json", str(target)]) == 0
+    flight = json.loads(target.read_text(encoding="utf-8"))["flight"]
+    assert [event["name"] for event in flight["stage_events"]] == [
+        "Booster burnout",
+        "Booster separation",
+        "Main engine ignition",
+    ]
+    (booster,) = flight["boosters"]
+    assert booster["landed"] is True and booster["impact_speed_m_s"] > 5.0
+    assert flight["landed"] is True and flight["apogee_m"] > 8000.0

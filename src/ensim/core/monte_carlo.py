@@ -16,7 +16,7 @@ import multiprocessing
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -261,6 +261,20 @@ def _run_single_simulation(
     profile = base.get("wind_profile")
     if profile is not None:
         profile = profile.scaled(perturbation["wind_scale"], perturbation["wind_rotation"])
+    options = dict(base["flight_options"])
+    if options.get("boosters"):
+        # The same engine and burn-time errors on every stage of one flight
+        options["boosters"] = [
+            replace(
+                booster,
+                thrust_vac=booster.thrust_vac * perturbation["thrust_factor"],
+                isp_vac=booster.isp_vac * perturbation["isp_factor"],
+                burn_time=None
+                if booster.burn_time is None
+                else booster.burn_time * perturbation["burn_time_factor"],
+            )
+            for booster in options["boosters"]
+        ]
     try:
         flight = simulate_flight_6dof(
             rocket=rocket,
@@ -273,7 +287,7 @@ def _run_single_simulation(
             wind_profile=profile,
             cd_factor=perturbation["cd_factor"],
             fin_misalignment_deg=perturbation["fin_misalignment"],
-            **base["flight_options"],
+            **options,
         )
     except (PhysicsViolationError, ValueError, FloatingPointError) as error:
         return SimulationResult(

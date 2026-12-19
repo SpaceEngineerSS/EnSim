@@ -9,6 +9,8 @@ model is described under [flight dynamics](../theory/flight.md).
       members:
         - simulate_flight_6dof
         - FlightResult6DOF
+        - StageEvent
+        - SpentStage
         - PhysicsViolationError
         - SimulationCancelled
 
@@ -24,7 +26,19 @@ model is described under [flight dynamics](../theory/flight.md).
         - BodyTube
         - FinSet
         - EngineMount
+        - Booster
+        - stack_mass
+        - stack_cg
+        - stack_stations
+        - check_stack
         - create_default_rocket
+
+::: ensim.core.aero
+    options:
+      heading_level: 3
+      members:
+        - calculate_stack_cp
+        - stack_stability_margin
 
 ## Atmosphere
 

@@ -594,3 +594,113 @@ def test_shifting_equilibrium_is_chosen_on_the_engine_page(example, qapp, tmp_pa
     assert win.open_path(path, confirm=False)
     qapp.processEvents()
     assert engine.nozzle_flow.value() == "shifting"
+
+
+def test_a_booster_is_added_edited_flown_and_undone(example, qapp, tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QTabWidget
+
+    win = example
+    ws = win.workspace
+    monkeypatch.setattr(ws, "MERGE_WINDOW", 0.0)
+    win.show_section(1)
+    qapp.processEvents()
+    vehicle = win.sections[1]
+    view = vehicle.boosters
+    titles = [
+        tabs.tabText(i) for tabs in vehicle.findChildren(QTabWidget) for i in range(tabs.count())
+    ]
+    assert "Boosters" in titles and "Delta-v" in titles
+    assert not view.editor.isEnabled() and not view.remove_button.isEnabled()
+    assert "single stage" in view.note.text()
+
+    def redraw():
+        # The diagram and the metrics follow an edit after a short pause
+        vehicle._redraw.stop()
+        vehicle._update_design()
+
+    view.add()
+    qapp.processEvents()
+    assert [booster.name for booster in ws.data.boosters] == ["Booster"]
+    assert view.editor.isEnabled() and view.which.count() == 1
+    redraw()
+    # The vehicle on the pad: both stages, and a margin from both fin sets
+    rocket = ws.rocket()
+    (booster,) = ws.boosters()
+    assert view.m_mass._si == pytest.approx(rocket.wet_mass + booster.wet_mass)
+    assert view.m_tw._si > 1.0 and view.m_margin._si > 1.0
+    assert vehicle._stack_end() == pytest.approx(rocket.total_length + booster.body.length)
+    # The geometry drag model does not use the constant coefficient
+    assert not view.stack_cd.isEnabled()
+
+    view.propellant.setValue(4.0)
+    view.separation_delay.setValue(0.8)
+    qapp.processEvents()
+    assert ws.data.boosters[0].propellant_mass == pytest.approx(4.0)
+    assert ws.data.boosters[0].separation_delay == pytest.approx(0.8)
+    view.fin_count.set_value(0)
+    redraw()
+    assert ws.data.boosters[0].fin_count == 0 and not view.fin_span.isEnabled()
+    assert view.m_margin._si < 1.0 and "enlarge the booster fins" in view.note.text()
+    win.undo()
+    assert ws.data.boosters[0].fin_count == 4 and view.fin_span.isEnabled()
+
+    # The engine result fills the booster's engine, and can be taken back
+    win.show_section(0)
+    win.run_current()
+    win.show_section(1)
+    view.take_engine()
+    assert ws.data.boosters[0].thrust_vac == pytest.approx(ws.result.vacuum.thrust)
+    assert ws.data.boosters[0].isp_vac == pytest.approx(ws.result.vacuum.isp)
+    win.undo()
+    assert ws.data.boosters[0].thrust_vac == pytest.approx(1500.0)
+
+    win.show_section(2)
+    win.run_current()
+    qapp.processEvents()
+    flight = win.sections[2]
+    result = flight._result
+    assert [event.name for event in result.stage_events] == [
+        "Booster burnout",
+        "Booster separation",
+        "Main engine ignition",
+    ]
+    assert result.stage_events[1].time == pytest.approx(result.stage_events[0].time + 0.8)
+    labels = [flight.events.item(row, 0).text() for row in range(flight.events.rowCount())]
+    assert labels[:5] == [
+        "Liftoff",
+        "Booster burnout",
+        "Booster separation",
+        "Main engine ignition",
+        "Main engine burnout",
+    ]
+    assert "Booster landing" in labels
+    assert "point masses" in flight.flight_note.text() or "Peak Mach" in flight.flight_note.text()
+    flight.trajectory_plot.refresh()
+
+    # Saved, reopened, reported
+    path = tmp_path / "staged.ensim"
+    ws.save(path)
+    win.write_report(tmp_path / "staged.md")
+    report = (tmp_path / "staged.md").read_text(encoding="utf-8")
+    assert "lifts off on 1 booster" in report and "Booster came down" in report
+    assert win.open_path(path, remember=False, confirm=False)
+    assert len(ws.data.boosters) == 1 and view.which.count() == 1
+    assert view.propellant.value_si() == pytest.approx(4.0)
+
+    # A second booster goes to the bottom and fires first; removing puts things back
+    view.add()
+    assert [booster.name for booster in ws.data.boosters] == ["Booster 2", "Booster"]
+    assert view.index() == 0 and "fires first" in view.which.currentText()
+    view.remove()
+    assert [booster.name for booster in ws.data.boosters] == ["Booster"]
+    win.undo()
+    assert len(ws.data.boosters) == 2
+    win.undo()
+    win.redo()
+    assert len(ws.data.boosters) == 2
+    view.which.setCurrentIndex(1)
+    view.remove()
+    view.remove()
+    assert ws.data.boosters == [] and not view.editor.isEnabled()
+    redraw()
+    assert vehicle._stack == []

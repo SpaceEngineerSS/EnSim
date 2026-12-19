@@ -333,9 +333,13 @@ class FlightSection(Section):
                     f"Peak Mach {result.max_mach:.2f}: the Barrowman centre of pressure is "
                     "a subsonic estimate."
                 )
-        self.flight_note.setText(
-            "  ".join(notes) or "US76 atmosphere; Barrowman aerodynamics; rigid body."
-        )
+        falling = [stage.name for stage in result.spent_stages if not stage.ground_impact]
+        if falling:
+            notes.append(f"{', '.join(falling)} still falling at the time limit.")
+        base = "US76 atmosphere; Barrowman aerodynamics; rigid body."
+        if result.spent_stages:
+            base += " Dropped boosters fall as point masses."
+        self.flight_note.setText("  ".join(notes) or base)
         self.trajectory_plot.refresh()
         self.history_plot.refresh()
 
@@ -359,10 +363,24 @@ class FlightSection(Section):
                 float(UNITS.show(result.velocity_magnitude[i], Quantity.VELOCITY)),
             ]
 
-        rows = [
-            ["Liftoff", result.liftoff_time, *at(result.liftoff_time)],
-            ["Burnout", result.burnout_time, *at(result.burnout_time)],
+        staged = bool(result.stage_events)
+        rows = [["Liftoff", result.liftoff_time, *at(result.liftoff_time)]]
+        rows += [
+            [
+                event.name,
+                event.time,
+                float(UNITS.show(event.altitude, Quantity.LENGTH)),
+                float(UNITS.show(event.speed, Quantity.VELOCITY)),
+            ]
+            for event in result.stage_events
         ]
+        rows.append(
+            [
+                "Main engine burnout" if staged else "Burnout",
+                result.burnout_time,
+                *at(result.burnout_time),
+            ]
+        )
         if result.apogee_reached:
             rows.append(
                 [
@@ -385,6 +403,17 @@ class FlightSection(Section):
                 *at(result.flight_time),
             ]
         )
+        for stage in result.spent_stages:
+            if stage.ground_impact:
+                rows.append(
+                    [
+                        f"{stage.name} landing",
+                        stage.impact_time,
+                        0.0,
+                        float(UNITS.show(stage.impact_speed, Quantity.VELOCITY)),
+                    ]
+                )
+        rows.sort(key=lambda row: row[1])
         self.events.set_rows(rows)
 
     def report_figures(self) -> list[tuple[str, object, float]]:
@@ -424,6 +453,21 @@ class FlightSection(Section):
         ax1, ax2 = figure.subplots(1, 2, width_ratios=[1.6, 1.0])
         x, z = decimate(self._length(downrange), self._length(r.position_z))
         ax1.plot(x, z, color=p.signal)
+        for stage in r.spent_stages:
+            # A dropped booster, from its separation to the ground
+            sx, sz = decimate(
+                self._length(np.hypot(stage.position_x, stage.position_y)),
+                self._length(stage.position_z),
+            )
+            ax1.plot(sx, sz, color=p.muted, linewidth=1.0, linestyle=(0, (4, 3)))
+            ax1.annotate(
+                stage.name,
+                (sx[0], sz[0]),
+                xytext=(6, -3),
+                textcoords="offset points",
+                fontsize=8,
+                color=p.muted,
+            )
         if r.apogee_reached:
             i = int(np.searchsorted(r.time, r.apogee_time))
             ax1.plot(
@@ -438,6 +482,17 @@ class FlightSection(Section):
         ax1.set_title("Profile")
         e, n = decimate(self._length(r.position_x), self._length(r.position_y))
         ax2.plot(e, n, color=p.series[1])
+        for stage in r.spent_stages:
+            se, sn = decimate(self._length(stage.position_x), self._length(stage.position_y))
+            ax2.plot(se, sn, color=p.muted, linewidth=1.0, linestyle=(0, (4, 3)))
+            if stage.ground_impact:
+                ax2.plot(
+                    self._length(stage.landing_x),
+                    self._length(stage.landing_y),
+                    "x",
+                    color=p.muted,
+                    markersize=6,
+                )
         ax2.plot([0], [0], marker="^", color=p.text, markersize=6)
         if r.ground_impact:
             ax2.plot(
@@ -659,6 +714,7 @@ class DispersionView(QWidget):
                         "launch_latitude_deg",
                         "launch_longitude_deg",
                         "launch_altitude_m",
+                        "boosters",
                     )
                 },
             )

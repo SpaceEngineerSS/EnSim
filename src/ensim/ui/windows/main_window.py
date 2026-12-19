@@ -406,7 +406,7 @@ class MainWindow(QMainWindow):
 
     # undo and redo of project inputs
 
-    _INPUT_PAGE = {"engine": 0, "rocket": 1, "recovery": 1, "environment": 2}
+    _INPUT_PAGE = {"engine": 0, "rocket": 1, "boosters": 1, "recovery": 1, "environment": 2}
 
     def undo(self) -> None:
         if self.workspace.undo() is not None:
@@ -422,7 +422,7 @@ class MainWindow(QMainWindow):
 
     def _inputs_restored(self, section: str) -> None:
         # Show the page the change was on, so the user sees what moved
-        self.show_section(self._INPUT_PAGE[section])
+        self.show_section(self._INPUT_PAGE[section.partition(".")[0]])
         for page in self.created_sections():
             if page.built:
                 page.load_from_project()

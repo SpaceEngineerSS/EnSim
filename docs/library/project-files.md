@@ -41,6 +41,29 @@ top-level `propellants` list, with `key`, `role`, `formula`, `enthalpy_kj_mol`,
 `surface_roughness_um`, `fin_thickness` and `fin_profile` (`rounded`, `square`
 or `airfoil`).
 
+A staged vehicle has a top-level `boosters` list, in firing order with the
+first one at the bottom of the stack. A file without it is a single stage.
+
+```json
+"boosters": [
+  {
+    "name": "Booster", "body_length": 1.0, "body_mass": 1.6,
+    "fin_count": 4, "fin_root_chord": 0.30, "fin_tip_chord": 0.12, "fin_span": 0.20,
+    "fin_sweep_angle": 35.0, "fin_mass": 0.8,
+    "engine_mass_dry": 2.4, "tank_length": 0.6, "propellant_mass": 4.0,
+    "thrust_vac": 1500.0, "isp_vac": 240.0, "burn_time": 0.0, "exit_diameter": 0.06,
+    "separation_delay": 0.5, "ignition_delay": 1.0,
+    "stack_drag_coefficient": 0.55, "descent_drag_area": 0.0
+  }
+]
+```
+
+A booster has the vehicle's diameter. `burn_time` 0 burns until the tanks are
+empty, `descent_drag_area` 0 estimates the drag area of the dropped booster,
+and `fin_count` 0 leaves the fins off. `thrust_vac` is in newtons and
+`isp_vac` in seconds. Versions before 4.2 ignore the list and fly the vehicle
+alone.
+
 `environment.wind_profile` is optional: a list of `[height, speed, direction]`
 rows in m, m/s and degrees, as loaded from a [wind table](../desktop/flight.md#wind-tables).
 When it is present and not empty it replaces `wind_speed` and `wind_direction`.
@@ -69,6 +92,7 @@ from ensim.core.project_manager import ProjectManager
 project = ProjectManager()
 data = project.load("kerolox_sounding_rocket.ensim")
 rocket = project.build_rocket()
+boosters = project.build_boosters()   # empty for a single stage
 main, drogue = project.build_recovery()
 data.engine.chamber_pressure_bar = 25.0
 project.save()                     # raises ProjectFileError with a readable message on failure

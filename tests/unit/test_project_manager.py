@@ -308,3 +308,77 @@ def test_the_nozzle_flow_is_saved_and_checked(tmp_path):
         ProjectFileError, match="engine.nozzle_flow must be one of frozen, shifting"
     ):
         ProjectManager().load(path)
+
+
+def test_boosters_are_saved_checked_and_built(tmp_path):
+    from ensim.core.project_manager import BoosterData
+
+    manager = ProjectManager()
+    data = manager.new_project()
+    # A single-stage project does not mention boosters at all
+    assert "boosters" not in manager.to_dict()
+    assert manager.build_boosters() == []
+    data.boosters = [
+        BoosterData(name="First", propellant_mass=8.0, burn_time=4.0, descent_drag_area=1.5),
+        BoosterData(name="Second", fin_count=0, exit_diameter=0.05),
+    ]
+    path = manager.save(tmp_path / "staged.ensim")
+    loaded = ProjectManager()
+    assert loaded.load(path).boosters == data.boosters
+    first, second = loaded.build_boosters()
+    assert (first.name, second.name) == ("First", "Second")
+    assert first.body.diameter == data.rocket.body_diameter
+    assert first.engine.propellant_mass == pytest.approx(8.0)
+    assert (first.burn_time, first.descent_drag_area) == (4.0, 1.5)
+    # Zero stands for "until empty" and "estimate it"
+    assert second.burn_time is None and second.descent_drag_area is None
+    assert second.fins.count == 0
+    assert second.exit_area == pytest.approx(3.141592653589793 * 0.025**2)
+
+    for key, value, message in (
+        ("thrust_vac", 0.0, r"boosters\[0\].thrust_vac must be greater than 0"),
+        ("propellant_mass", -1.0, r"boosters\[0\].propellant_mass must be greater than 0"),
+        ("fin_profile", "diamond", r"boosters\[0\].fin_profile must be one of"),
+        ("tank_length", 5.0, r"boosters\[0\].tank_length must not exceed"),
+        ("separation_delay", "soon", r"boosters\[0\].separation_delay must be a number"),
+    ):
+        raw = manager.to_dict()
+        raw["boosters"][0][key] = value
+        bad = tmp_path / f"{key}.ensim"
+        bad.write_text(json.dumps(raw), encoding="utf-8")
+        with pytest.raises(ProjectFileError, match=message):
+            ProjectManager().load(bad)
+    raw = manager.to_dict()
+    raw["boosters"] = {"name": "not a list"}
+    bad = tmp_path / "shape.ensim"
+    bad.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ProjectFileError, match="'boosters' must be a list"):
+        ProjectManager().load(bad)
+
+
+def test_the_two_stage_example_flies_through_the_project_path():
+    from ensim.core.engine import EngineInputs, analyze_engine
+    from ensim.core.flight_6dof import simulate_flight_6dof
+    from ensim.core.project_manager import flight_arguments
+
+    manager = ProjectManager()
+    data = manager.load(EXAMPLES / "two_stage_sounding_rocket.ensim")
+    engine = data.engine
+    result = analyze_engine(
+        EngineInputs(
+            engine.fuel,
+            engine.oxidizer,
+            engine.of_ratio,
+            engine.chamber_pressure_bar * 1e5,
+            engine.expansion_ratio,
+            throat_area=engine.throat_area_cm2 * 1e-4,
+            eta_cstar=engine.eta_cstar,
+            eta_cf=engine.eta_cf,
+            nozzle_half_angle_deg=engine.alpha_deg,
+        )
+    )
+    arguments = flight_arguments(data, manager.build_rocket(), result)
+    assert [booster.name for booster in arguments["boosters"]] == ["Booster"]
+    flight = simulate_flight_6dof(**arguments, max_time=600.0)
+    assert flight.ground_impact and flight.spent_stages[0].ground_impact
+    assert 8000.0 < flight.apogee_altitude < 13000.0

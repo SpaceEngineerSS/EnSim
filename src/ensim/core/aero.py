@@ -1,10 +1,20 @@
 """Barrowman small-angle static-stability relations for slender finned rockets."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from ensim.core.rocket import BodyTube, FinSet, NoseCone, NoseShape, Rocket
+from ensim.core.rocket import (
+    BodyTube,
+    Booster,
+    FinSet,
+    NoseCone,
+    NoseShape,
+    Rocket,
+    stack_cg,
+    stack_stations,
+)
 
 
 @dataclass
@@ -119,6 +129,51 @@ def calculate_total_cp(rocket: Rocket) -> tuple[float, float, dict[str, float]]:
             "cp_fins": cp_fins,
         },
     )
+
+
+def calculate_stack_cp(
+    rocket: Rocket, boosters: Sequence[Booster] = ()
+) -> tuple[float, float, dict[str, float]]:
+    """Centre of pressure of the vehicle with ``boosters`` attached below it.
+
+    Each fin set adds its Barrowman normal force at its own station; the
+    cylinders add none. The fin sets are returned as one, ``cn_fins`` at
+    ``cp_fins``, with ``fin_spread`` the sum of cn (x - cp_fins)^2 over the
+    sets, which pitch damping needs because it goes with the square of the
+    arm. The wake of one fin set on the next is not modelled.
+    """
+    cp_total, cn_total, components = calculate_total_cp(rocket)
+    components["fin_spread"] = 0.0
+    if not boosters:
+        return cp_total, cn_total, components
+    diameter = rocket.reference_diameter
+    sets = [(components["cn_fins"], components["cp_fins"])]
+    for booster, station in zip(boosters, stack_stations(rocket, boosters), strict=True):
+        if booster.fins.count <= 0:
+            continue
+        leading_edge = station + booster.body.length - booster.fins.fin.root_chord
+        sets.append(
+            (
+                calculate_cn_alpha_fins(booster.fins, diameter),
+                calculate_cp_fins(booster.fins, leading_edge),
+            )
+        )
+    cn_fins = sum(cn for cn, _ in sets)
+    cp_fins = sum(cn * cp for cn, cp in sets) / cn_fins
+    cn_nose = components["cn_nose"]
+    cn_total = cn_nose + cn_fins
+    components["cn_fins"] = cn_fins
+    components["cp_fins"] = cp_fins
+    components["fin_spread"] = sum(cn * (cp - cp_fins) ** 2 for cn, cp in sets)
+    return (cn_nose * components["cp_nose"] + cn_fins * cp_fins) / cn_total, cn_total, components
+
+
+def stack_stability_margin(
+    rocket: Rocket, boosters: Sequence[Booster] = (), full: bool = True
+) -> float:
+    """Static margin in calibers with ``boosters`` attached, the firing one full or empty."""
+    cp_total, _, _ = calculate_stack_cp(rocket, boosters)
+    return (cp_total - stack_cg(rocket, boosters, full)) / rocket.reference_diameter
 
 
 def calculate_stability_margin(rocket: Rocket, time: float = 0.0) -> float:

@@ -67,7 +67,7 @@ the [library guide](https://spaceengineerss.github.io/EnSim/library/python/).
 | Cooling | Bartz gas side, Gnielinski coolant side, wall temperature and pressure drop along the contour |
 | Acoustics | Longitudinal, tangential and radial chamber modes; chug estimate |
 | Vehicle | Barrowman centre of pressure, stability margin through the burn, multi-stage sizing |
-| Flight | 6-DOF rigid body, RK4 or Dormand–Prince, US Standard Atmosphere 1976, wind profile, optional WGS-84/J2 rotating Earth, dual-deploy recovery |
+| Flight | 6-DOF rigid body, RK4 or Dormand–Prince, US Standard Atmosphere 1976, wind profile, optional WGS-84/J2 rotating Earth, serial staging with dropped boosters followed to the ground, dual-deploy recovery |
 | Studies | Parametric sweeps, nozzle and design-point optimisation, gravity-turn ascent, engine uncertainty, Monte Carlo landing dispersion, planar MOC nozzle |
 
 ## How far to trust it

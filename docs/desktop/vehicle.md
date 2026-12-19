@@ -1,7 +1,8 @@
 # Vehicle
 
-The Vehicle page describes the airframe that the Flight page flies, and has a
-separate calculator for multi-stage launch vehicles.
+The Vehicle page describes the airframe that the Flight page flies, with the
+boosters below it if there are any, and has a separate delta-v calculator for
+multi-stage launch vehicles.
 
 <figure markdown>
 ![Vehicle, design view](../assets/screens/vehicle_design.png)
@@ -50,10 +51,39 @@ guides and other protrusions.
 
 Projects made before 4.1 keep the constant model until you change it.
 
-## Stages
+## Boosters
 
 <figure markdown>
-![Vehicle, stages view](../assets/screens/vehicle_stages.png)
+![Vehicle, boosters view](../assets/screens/vehicle_boosters.png)
+</figure>
+
+A booster is a stage below the vehicle, of the same diameter, that fires
+first and is dropped when spent. *Add booster* puts one at the bottom of the
+stack; the list beside it chooses which one the fields show, in firing order.
+A vehicle without boosters flies as a single stage, as before.
+
+| Input | Notes |
+|---|---|
+| Airframe | Name, length and mass of the body section. The diameter is the vehicle's. |
+| Fins | Count (or none), planform, thickness, edges and mass. They sit at the aft end of the booster. |
+| Engine | Dry mass of engine and tanks, tank length, propellant, vacuum thrust and Isp, and the nozzle exit diameter. *Use the engine result* copies thrust, Isp and exit from the last engine run. A burn time of 0 burns until the tanks are empty. |
+| Sequence | The coast from this booster's burnout to its separation, and from the separation to the ignition of the stage above. |
+| Drag | The drag coefficient of the whole vehicle while this booster is attached, for the constant drag model; the geometry model works it out. The descent drag area is that of the dropped booster; 0 estimates it for a tumbling cylinder. |
+
+The numbers above the fields describe the vehicle on the pad: liftoff mass,
+thrust to weight on the first booster at sea level, its burn time, and the
+static margin with that booster full and empty. The Design tab then draws the
+whole stack with its separation planes, and its own metrics stay those of the
+vehicle alone, as it flies after the last separation. Check both: a stack that
+is stable on the pad can leave an upper stage that is not, and the reverse.
+
+Once a booster exists, the Drag tab adds the coasting curve of the stack, and
+the Flight page flies the stages in order; see [how](../theory/flight.md#staged-vehicles).
+
+## Delta-v
+
+<figure markdown>
+![Vehicle, delta-v view](../assets/screens/vehicle_stages.png)
 </figure>
 
 Each row is a stage, bottom first: dry and propellant mass, number of engines,
@@ -61,6 +91,7 @@ vacuum thrust **per engine**, and sea-level and vacuum Isp. The breakdown gives
 each stage's ideal delta-v, burn time, thrust-to-weight at ignition and mass
 ratio; the bar shows the total against orbital velocity.
 
-This is the rocket equation only. Gravity, drag and steering losses for a
+This view is a calculator of its own and does not change the vehicle that is
+flown. It is the rocket equation only. Gravity, drag and steering losses for a
 launch to low Earth orbit are typically 1.5-2 km/s, which is why the second
 reference line sits at 9.4 km/s.

@@ -93,7 +93,7 @@ def main() -> int:
     capture("vehicle_design")
     tab(vehicle, "Drag")
     capture("vehicle_drag")
-    tab(vehicle, "Stages")
+    tab(vehicle, "Delta-v")
     capture("vehicle_stages")
 
     window.show_section(2)
@@ -128,6 +128,18 @@ def main() -> int:
     cooling.engine_changed()
     cooling.run()
     capture("engine_cooling")
+
+    # A staged vehicle: its boosters, and the flight with the dropped booster
+    open_example("two_stage_sounding_rocket.ensim")
+    window.show_section(0)
+    window.run_current()
+    window.show_section(1)
+    tab(vehicle, "Boosters")
+    capture("vehicle_boosters")
+    window.show_section(2)
+    window.run_current()
+    tab(flight, "Trajectory")
+    capture("flight_staged")
 
     window.workspace.project._modified = False
     window.close()

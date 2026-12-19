@@ -5,10 +5,13 @@ Defines the structural components of a rocket vehicle for
 flight simulation and stability analysis.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
+
+from ensim.core.constants import G0
 
 DRAG_MODELS = ("constant", "geometry")
 FIN_PROFILES = ("rounded", "square", "airfoil")
@@ -308,6 +311,181 @@ class Rocket:
         if total_mass <= 0.0:
             raise ValueError("Rocket mass must be positive")
         return moment / total_mass
+
+
+@dataclass
+class Booster:
+    """A stage that fires before the vehicle above it and is dropped when spent.
+
+    A booster is a cylinder of the vehicle's own diameter that continues the
+    airframe downward, with its own fins, tanks and engine. Several boosters
+    are stacked in firing order: the first one listed is at the bottom.
+
+    Attributes:
+        name: Used in the event names of a flight.
+        body: Airframe section. Its diameter must equal the vehicle's.
+        fins: Fin set at the aft end; ``count`` 0 for none.
+        engine: Engine mass, tank length and propellant load.
+        thrust_vac: Vacuum thrust, N.
+        isp_vac: Vacuum specific impulse, s.
+        burn_time: Burn duration, s. ``None`` burns until the tanks are empty;
+            the engine also stops when they are.
+        exit_area: Nozzle exit area, m^2, for the back-pressure loss.
+        nozzle_exit_pressure: Nozzle exit pressure, Pa, for the regime label.
+        separation_delay: Coast between this booster's burnout and its
+            separation, s.
+        ignition_delay: Coast between the separation and the ignition of the
+            stage above, s.
+        stack_drag_coefficient: Drag coefficient of the whole vehicle while
+            this booster is attached, for the constant drag model.
+        descent_drag_area: Drag area Cd*A of the dropped booster, m^2.
+            ``None`` uses :attr:`tumbling_drag_area`.
+    """
+
+    name: str = "Booster"
+    body: BodyTube = field(default_factory=BodyTube)
+    fins: FinSet = field(default_factory=FinSet)
+    engine: EngineMount = field(default_factory=EngineMount)
+    thrust_vac: float = 0.0
+    isp_vac: float = 0.0
+    burn_time: float | None = None
+    exit_area: float = 0.0
+    nozzle_exit_pressure: float | None = None
+    separation_delay: float = 0.0
+    ignition_delay: float = 0.0
+    stack_drag_coefficient: float = 0.5
+    descent_drag_area: float | None = None
+
+    @property
+    def dry_mass(self) -> float:
+        """Mass without propellant, kg. Fins count only when there are any."""
+        fins = self.fins.mass if self.fins.count > 0 else 0.0
+        return self.body.mass + fins + self.engine.engine_mass_dry
+
+    @property
+    def wet_mass(self) -> float:
+        """Mass with full tanks, kg."""
+        return self.dry_mass + self.engine.propellant_mass
+
+    @property
+    def mass_flow_rate(self) -> float:
+        """Propellant flow at full thrust, kg/s."""
+        return self.thrust_vac / (self.isp_vac * G0)
+
+    @property
+    def burn_duration(self) -> float:
+        """Time the engine actually runs, s: the commanded time or until the tanks are empty."""
+        until_empty = self.engine.propellant_mass / self.mass_flow_rate
+        return until_empty if self.burn_time is None else min(self.burn_time, until_empty)
+
+    @property
+    def tumbling_drag_area(self) -> float:
+        """Estimated drag area Cd*A of the dropped booster, m^2.
+
+        A cylinder tumbling end over end: the cross-flow drag coefficient of a
+        circular cylinder, 1.2, on the side area averaged over a turn, 2/pi of
+        length times diameter. The end faces are left out.
+        """
+        return 1.2 * (2.0 / np.pi) * self.body.length * self.body.diameter
+
+    def moment(self, station: float, propellant: float) -> float:
+        """First moment of mass about the nose tip, kg m.
+
+        Args:
+            station: Distance from the nose tip to the forward end of the booster, m.
+            propellant: Propellant in its tanks, kg.
+        """
+        end = station + self.body.length
+        moment = self.body.mass * (station + 0.5 * self.body.length)
+        if self.fins.count > 0:
+            moment += self.fins.mass * (end - 0.5 * self.fins.fin.root_chord)
+        return moment + (self.engine.engine_mass_dry + propellant) * (
+            end - 0.5 * self.engine.tank_length
+        )
+
+
+def stack_stations(rocket: Rocket, boosters: Sequence[Booster]) -> list[float]:
+    """Distance from the nose tip to the forward end of each booster, m.
+
+    ``boosters`` are in firing order, so the last one sits directly below the
+    vehicle and the first one is at the bottom.
+    """
+    stations = []
+    station = rocket.total_length
+    for booster in reversed(boosters):
+        stations.append(station)
+        station += booster.body.length
+    return stations[::-1]
+
+
+def check_stack(rocket: Rocket, boosters: Sequence[Booster]) -> None:
+    """Raise ``ValueError`` when the boosters cannot fly below ``rocket``."""
+    for booster in boosters:
+        name = booster.name
+        if (
+            abs(booster.body.diameter - rocket.reference_diameter)
+            > 1e-9 * rocket.reference_diameter
+        ):
+            raise ValueError(
+                f"{name} must have the vehicle's diameter of {rocket.reference_diameter:g} m; "
+                "stages of different diameter are not modelled"
+            )
+        if booster.body.length <= 0.0 or booster.body.mass < 0.0:
+            raise ValueError(f"{name} needs a positive length and a mass that is not negative")
+        if booster.fins.count < 0 or booster.fins.mass < 0.0:
+            raise ValueError(f"{name} has an invalid fin count or fin mass")
+        if booster.engine.engine_mass_dry < 0.0 or booster.dry_mass <= 0.0:
+            raise ValueError(f"{name} needs a positive dry mass")
+        if not booster.engine.propellant_mass > 0.0:
+            raise ValueError(f"{name} carries no propellant")
+        if not 0.0 < booster.engine.tank_length <= booster.body.length:
+            raise ValueError(f"The tank of {name} must be shorter than its body")
+        if not (booster.thrust_vac > 0.0 and booster.isp_vac > 0.0):
+            raise ValueError(f"{name} needs a thrust and a specific impulse above zero")
+        if not (np.isfinite(booster.thrust_vac) and np.isfinite(booster.isp_vac)):
+            raise ValueError(f"{name} has a thrust or specific impulse that is not finite")
+        if booster.burn_time is not None and not booster.burn_time > 0.0:
+            raise ValueError(f"The burn time of {name} must be above zero")
+        if booster.exit_area < 0.0 or booster.exit_area > rocket.reference_area * 4.0:
+            raise ValueError(f"The nozzle exit area of {name} is out of range")
+        if not (booster.separation_delay >= 0.0 and booster.ignition_delay >= 0.0):
+            raise ValueError(f"The delays of {name} cannot be negative")
+        if not (np.isfinite(booster.separation_delay) and np.isfinite(booster.ignition_delay)):
+            raise ValueError(f"The delays of {name} must be finite")
+        if not booster.stack_drag_coefficient >= 0.0:
+            raise ValueError(f"The drag coefficient with {name} attached cannot be negative")
+        if booster.descent_drag_area is not None and not booster.descent_drag_area > 0.0:
+            raise ValueError(f"The descent drag area of {name} must be above zero")
+
+
+def stack_mass(rocket: Rocket, boosters: Sequence[Booster]) -> tuple[float, float, float, float]:
+    """Mass properties of the vehicle with ``boosters`` attached and the first one firing.
+
+    Returns:
+        The mass without the firing booster's propellant (kg), its first
+        moment about the nose tip (kg m), the station of the firing booster's
+        tank centre (m) and the total length (m). The vehicle above and the
+        boosters that have not fired yet are full.
+    """
+    mass = rocket.wet_mass
+    moment = rocket.wet_mass * rocket.get_cg_from_propellant(rocket.initial_propellant_mass)
+    stations = stack_stations(rocket, boosters)
+    for index, (booster, station) in enumerate(zip(boosters, stations, strict=True)):
+        propellant = 0.0 if index == 0 else booster.engine.propellant_mass
+        mass += booster.dry_mass + propellant
+        moment += booster.moment(station, propellant)
+    firing = boosters[0]
+    length = stations[0] + firing.body.length
+    return mass, moment, length - 0.5 * firing.engine.tank_length, length
+
+
+def stack_cg(rocket: Rocket, boosters: Sequence[Booster], full: bool = True) -> float:
+    """Centre of gravity from the nose tip, m, with the firing booster full or empty."""
+    if not boosters:
+        return rocket.get_cg_from_propellant(rocket.initial_propellant_mass if full else 0.0)
+    mass, moment, tank, _ = stack_mass(rocket, boosters)
+    propellant = boosters[0].engine.propellant_mass if full else 0.0
+    return (moment + propellant * tank) / (mass + propellant)
 
 
 def create_default_rocket() -> Rocket:
