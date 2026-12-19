@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         ws.engine_started.connect(lambda: self.header.set_state("Running…"))
         ws.engine_result.connect(self._engine_done)
         ws.engine_failed.connect(self._engine_failed)
+        ws.engine_outdated.connect(self._engine_outdated)
 
         QShortcut(QKeySequence("F5"), self, activated=self.run_current)
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run_current)
@@ -256,10 +257,24 @@ class MainWindow(QMainWindow):
         r = result
         elapsed = self.workspace.engine_elapsed
         self.header.set_state(f"Converged in {elapsed * 1000:.0f} ms", "Ok")
-        self.notify(
-            f"Engine: Tc {r.chamber_temperature:.1f} K, Isp vac {r.vacuum.isp:.2f} s, "
-            f"thrust vac {r.vacuum.thrust / 1000:.3f} kN ({elapsed * 1000:.0f} ms)"
+        thrust = (
+            f", thrust vac {fmt(UNITS.show(r.vacuum.thrust, Quantity.FORCE))} "
+            f"{UNITS.unit(Quantity.FORCE)}"
+            if r.inputs.throat_area is not None
+            else ""
         )
+        self.notify(
+            f"Engine: Tc {fmt(UNITS.show(r.chamber_temperature, Quantity.TEMPERATURE), 5)} "
+            f"{UNITS.unit(Quantity.TEMPERATURE)}, Isp vac {r.vacuum.isp:.2f} s{thrust} "
+            f"({elapsed * 1000:.0f} ms)"
+        )
+
+    def _engine_outdated(self, outdated: bool) -> None:
+        if outdated:
+            self.header.set_state("Inputs changed, run again (F5)", "Warn")
+        else:
+            elapsed = self.workspace.engine_elapsed
+            self.header.set_state(f"Converged in {elapsed * 1000:.0f} ms", "Ok")
 
     def _show_engine_summary(self, result) -> None:
         r = result

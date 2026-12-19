@@ -26,7 +26,7 @@ from ensim.core.staging import (
     create_heavy_lift_reference,
     create_medium_lift_reference,
 )
-from ensim.utils.units import Quantity
+from ensim.utils.units import Quantity, UnitSystem, to_si
 
 from .. import theme
 from ..units import UNITS, fmt
@@ -160,6 +160,7 @@ class VehicleSection(Section):
         self.split(form, tabs(("Design", self._design_view()), ("Stages", self.stages)))
         self.workspace.project_loaded.connect(self.load_from_project)
         self.workspace.engine_result.connect(lambda _r: self._redraw.start())
+        self.workspace.engine_outdated.connect(lambda _o: self._redraw.start())
 
     def _design_view(self) -> QWidget:
         page = QWidget()
@@ -273,18 +274,25 @@ class VehicleSection(Section):
         self.m_margin.set_value(self._aero.stability_margin)
         self.m_margin_dry.set_value(dry_margin)
         self.m_wet.set_value(rocket.wet_mass)
-        result = self.workspace.result
+        result = self.workspace.result if self.workspace.engine_is_current() else None
         notes = []
-        if result is not None and result.sea_level is not None:
-            thrust = result.sea_level.thrust
-            self.m_tw.set_value(thrust / (rocket.wet_mass * G0))
-            self.m_burn.set_value(rocket.engine.propellant_mass / result.vacuum.mass_flow_rate)
-            if thrust < rocket.wet_mass * G0:
-                notes.append("Sea-level thrust is below the liftoff weight.")
-        else:
+        if result is None or result.vacuum.mass_flow_rate is None:
             self.m_tw.set_value(None)
             self.m_burn.set_value(None)
             notes.append("Run the engine for thrust-to-weight and burn time.")
+        else:
+            self.m_burn.set_value(rocket.engine.propellant_mass / result.vacuum.mass_flow_rate)
+            if result.sea_level is None:
+                self.m_tw.set_value(None)
+                notes.append(
+                    "The chamber pressure is too low for choked flow at sea level, "
+                    "so there is no liftoff thrust to compare with the weight."
+                )
+            else:
+                thrust = result.sea_level.thrust
+                self.m_tw.set_value(thrust / (rocket.wet_mass * G0))
+                if thrust < rocket.wet_mass * G0:
+                    notes.append("Sea-level thrust is below the liftoff weight.")
         if self._aero.stability_margin < 1.0:
             notes.append(
                 "Margin below 1 caliber at liftoff: move mass forward or enlarge the fins."
@@ -400,18 +408,33 @@ class VehicleSection(Section):
 class StagesView(QWidget):
     """Serial staging and ideal delta-v, edited as a table."""
 
-    COLUMNS = [
-        "Stage",
-        "Dry  [t]",
-        "Propellant  [t]",
-        "Engines",
-        "Thrust/engine vac  [kN]",
-        "Isp SL  [s]",
-        "Isp vac  [s]",
-    ]
+    @staticmethod
+    def _scales() -> tuple[float, str, float, str]:
+        """Kilograms and newtons per table unit, with the unit names."""
+        if UNITS.system is UnitSystem.IMPERIAL:
+            return (
+                to_si(1000.0, Quantity.MASS, "lb"),
+                "klb",
+                to_si(1.0, Quantity.FORCE, "klbf"),
+                "klbf",
+            )
+        return 1000.0, "t", 1000.0, "kN"
+
+    def _columns(self) -> list[str]:
+        _, mass, _, force = self._scales()
+        return [
+            "Stage",
+            f"Dry  [{mass}]",
+            f"Propellant  [{mass}]",
+            "Engines",
+            f"Thrust/engine vac  [{force}]",
+            "Isp SL  [s]",
+            "Isp vac  [s]",
+        ]
 
     def __init__(self):
         super().__init__()
+        self._mass_scale, _, self._thrust_scale, _ = self._scales()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 12, 18, 12)
         top = QHBoxLayout()
@@ -425,7 +448,9 @@ class StagesView(QWidget):
         load = QPushButton("Load")
         load.clicked.connect(self._load_preset)
         add = QPushButton("Add stage")
-        add.clicked.connect(lambda: self._add_row(["Stage", 5.0, 50.0, 1, 500.0, 0.0, 330.0]))
+        add.clicked.connect(
+            lambda: self._add_stage("Stage", 5000.0, 50_000.0, 1, 500e3, 0.0, 330.0)
+        )
         remove = QPushButton("Remove last")
         remove.clicked.connect(
             lambda: self.table.setRowCount(max(1, self.table.rowCount() - 1)) or self._compute()
@@ -441,12 +466,11 @@ class StagesView(QWidget):
         top.addWidget(self.payload)
         layout.addLayout(top)
 
-        self.table = QTableWidget(0, len(self.COLUMNS))
-        self.table.setHorizontalHeaderLabels(self.COLUMNS)
+        self.table = QTableWidget(0, len(self._columns()))
+        self.table.setHorizontalHeaderLabels(self._columns())
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setMaximumHeight(170)
         self.table.itemChanged.connect(lambda _item: self._compute())
         layout.addWidget(self.table)
 
@@ -454,12 +478,11 @@ class StagesView(QWidget):
         self.liftoff = Metric("Liftoff mass", Quantity.MASS)
         self.tw = Metric("Liftoff thrust / weight", unit="", digits=3)
         layout.addWidget(metric_row(self.total, self.liftoff, self.tw))
-        self.breakdown = ResultTable(
-            ["Stage", "Delta-v  [m/s]", "Burn time  [s]", "T/W at ignition", "Mass ratio"]
-        )
-        self.breakdown.setMaximumHeight(150)
+        self.breakdown = ResultTable(self._breakdown_headers())
         layout.addWidget(self.breakdown)
         self.plot = PlotCanvas(self._render, None, "")
+        # The bar needs this much to stay readable in a short window
+        self.plot.setMinimumHeight(130)
         layout.addWidget(self.plot, 1)
         layout.addWidget(
             hint("Tsiolkovsky delta-v with vacuum Isp; gravity and drag losses are not included.")
@@ -467,6 +490,66 @@ class StagesView(QWidget):
         self.payload.changed_si.connect(lambda _v: self._compute())
         self._vehicle = None
         self._load_preset()
+        UNITS.changed.connect(lambda _system: self._convert_table())
+
+    @staticmethod
+    def _breakdown_headers() -> list[str]:
+        return [
+            "Stage",
+            f"Delta-v  [{UNITS.unit(Quantity.VELOCITY)}]",
+            "Burn time  [s]",
+            "T/W at ignition",
+            "Mass ratio",
+        ]
+
+    def _convert_table(self) -> None:
+        """Rewrite the editable table in the units of the new system."""
+        try:
+            configs = self._configs()  # still read with the old scales
+        except ValueError:
+            configs = None
+        self._mass_scale, _, self._thrust_scale, _ = self._scales()
+        self.table.setHorizontalHeaderLabels(self._columns())
+        self.breakdown.setHorizontalHeaderLabels(self._breakdown_headers())
+        if configs is None:
+            self._compute()
+            return
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        self.table.blockSignals(False)
+        for c in configs:
+            self._add_stage(
+                c["name"],
+                c["dry_mass"],
+                c["propellant_mass"],
+                c["num_engines"],
+                c["thrust_vac_per_engine"],
+                c["isp_sl"],
+                c["isp_vac"],
+            )
+
+    def _add_stage(
+        self,
+        name: str,
+        dry_mass: float,
+        propellant_mass: float,
+        engines: int,
+        thrust_vac: float,
+        isp_sl: float,
+        isp_vac: float,
+    ) -> None:
+        """Add a row from SI values."""
+        self._add_row(
+            [
+                name,
+                dry_mass / self._mass_scale,
+                propellant_mass / self._mass_scale,
+                engines,
+                thrust_vac / self._thrust_scale,
+                isp_sl,
+                isp_vac,
+            ]
+        )
 
     def _add_row(self, values) -> None:
         self.table.blockSignals(True)
@@ -514,16 +597,14 @@ class StagesView(QWidget):
         self.table.setRowCount(0)
         for stage in vehicle.stages:
             e = stage.engine
-            self._add_row(
-                [
-                    stage.name,
-                    stage.dry_mass / 1000.0,
-                    stage.propellant_mass / 1000.0,
-                    e.num_engines,
-                    e.thrust_vac_per_engine / 1000.0,
-                    e.isp_sl,
-                    e.isp_vac,
-                ]
+            self._add_stage(
+                stage.name,
+                stage.dry_mass,
+                stage.propellant_mass,
+                e.num_engines,
+                e.thrust_vac_per_engine,
+                e.isp_sl,
+                e.isp_vac,
             )
         self.payload.set_value_si(vehicle.payload_mass)
         self._compute()
@@ -538,12 +619,12 @@ class StagesView(QWidget):
 
             isp_vac = float(cell(6))
             isp_sl = float(cell(5))
-            thrust_vac = float(cell(4)) * 1000.0
+            thrust_vac = float(cell(4)) * self._thrust_scale
             configs.append(
                 {
                     "name": cell(0),
-                    "dry_mass": float(cell(1)) * 1000.0,
-                    "propellant_mass": float(cell(2)) * 1000.0,
+                    "dry_mass": float(cell(1)) * self._mass_scale,
+                    "propellant_mass": float(cell(2)) * self._mass_scale,
                     "num_engines": int(float(cell(3))),
                     "thrust_vac_per_engine": thrust_vac,
                     "thrust_sl_per_engine": thrust_vac * isp_sl / isp_vac if isp_vac else 0.0,
@@ -573,40 +654,64 @@ class StagesView(QWidget):
             thrust = e.total_thrust_sl if i == 0 and e.total_thrust_sl > 0 else e.total_thrust_vac
             burn = stage.propellant_mass / e.get_mass_flow_rate()
             ratio = masses[i] / (masses[i] - stage.propellant_mass)
-            rows.append([name, dv, burn, thrust / (masses[i] * G0), ratio])
+            rows.append(
+                [name, UNITS.show(dv, Quantity.VELOCITY), burn, thrust / (masses[i] * G0), ratio]
+            )
         self.breakdown.set_rows(rows)
+        self._fit(self.table, 170)
+        self._fit(self.breakdown, 150)
         self.total.set_value(vehicle.get_total_delta_v())
         self.liftoff.set_value(masses[0])
         self.tw.set_value(rows[0][3] if rows else None)
         self._breakdown = breakdown
         self.plot.refresh()
 
+    @staticmethod
+    def _fit(table: QTableWidget, limit: int) -> None:
+        """Size a table to its rows so the plot below keeps its room."""
+        rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+        height = table.horizontalHeader().height() + rows + 2 * table.frameWidth() + 2
+        table.setFixedHeight(min(limit, max(height, 60)))
+
     def _render(self, figure) -> None:
         p = theme.current()
         ax = figure.add_subplot(111)
         left = 0.0
-        for i, (name, dv) in enumerate(self._breakdown):
+        unit = UNITS.unit(Quantity.VELOCITY)
+        for i, (name, dv_si) in enumerate(self._breakdown):
+            dv = UNITS.show(dv_si, Quantity.VELOCITY)
             color = p.signal if i == 0 else p.series[min(i, len(p.series) - 1)]
             ax.barh([0], [dv], left=left, color=color, height=0.5)
             ax.text(
                 left + dv / 2,
                 0,
-                f"{name}\n{dv:,.0f} m/s",
+                f"{name}\n{dv:,.0f} {unit}",
                 ha="center",
                 va="center",
                 fontsize=8,
                 color=p.bg,
             )
             left += dv
-        for target, label in (
+        leo = UNITS.show(9400.0, Quantity.VELOCITY)
+        for target_si, label in (
             (7800.0, "LEO orbital velocity"),
             (9400.0, "LEO incl. typical losses"),
         ):
-            ax.axvline(target, color=p.line_strong, linewidth=0.8, linestyle=(0, (4, 3)))
-            ax.text(target, 0.38, f" {label}", fontsize=8, color=p.muted)
+            target = UNITS.show(target_si, Quantity.VELOCITY)
+            # Drawn above and below the bar so they never cross a stage label
+            for low, high in ((-0.5, -0.27), (0.27, 0.6)):
+                ax.plot(
+                    [target, target],
+                    [low, high],
+                    color=p.line_strong,
+                    linewidth=0.8,
+                    linestyle=(0, (4, 3)),
+                )
+            ax.text(target, 0.4, f" {label}", fontsize=8, color=p.muted)
+        ax.set_ylim(-0.5, 0.6)
         ax.set_axisbelow(True)
         ax.set_yticks([])
-        ax.set_xlabel("Cumulative ideal delta-v  [m/s]")
-        ax.set_xlim(0, max(left, 9400.0) * 1.08)
+        ax.set_xlabel(f"Cumulative ideal delta-v  [{unit}]")
+        ax.set_xlim(0, max(left, leo) * 1.08)
         ax.grid(axis="y", visible=False)
         ax.spines["left"].set_visible(False)

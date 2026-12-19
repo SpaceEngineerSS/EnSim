@@ -31,6 +31,9 @@ FUEL_COOLANT = {
     "MMH": CoolantType.MMH,
 }
 
+# Written as on the Engine page
+COOLANT_LABELS = {CoolantType.RP1: "RP-1", CoolantType.WATER: "Water"}
+
 
 class CoolingView(QWidget):
     """Regenerative cooling of the current chamber contour."""
@@ -45,7 +48,7 @@ class CoolingView(QWidget):
         form = Form()
         self.coolant = form.add(
             "Coolant",
-            Choice([(t.name, t) for t in COOLANT_DATABASE]),
+            Choice([(COOLANT_LABELS.get(t, t.name), t) for t in COOLANT_DATABASE]),
             "Defaults to the fuel when it is in the coolant table",
         )
         self.flow_fraction = form.add(
@@ -98,9 +101,10 @@ class CoolingView(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         self.m_wall = Metric("Peak wall", Quantity.TEMPERATURE)
-        self.m_margin = Metric("Melt margin", unit="K", digits=3)
+        # Differences: correct in both systems because K and °R share their zero
+        self.m_margin = Metric("Melt margin", Quantity.TEMPERATURE, digits=3)
         self.m_flux = Metric("Peak flux", Quantity.HEAT_FLUX)
-        self.m_dt = Metric("Coolant rise", unit="K", digits=3)
+        self.m_dt = Metric("Coolant rise", Quantity.TEMPERATURE, digits=3)
         self.m_dp = Metric("Pressure drop", Quantity.PRESSURE)
         self.m_re = Metric("Coolant Re", unit="", digits=3)
         right_layout.addWidget(
@@ -132,8 +136,7 @@ class CoolingView(QWidget):
 
     def run(self) -> None:
         run = self.workspace.run
-        if run is None:
-            self.workspace.message.emit("Run the engine first")
+        if self.workspace.current_result() is None or run is None:
             return
         result = run.result
         mdot = result.vacuum.mass_flow_rate
@@ -243,7 +246,8 @@ class CoolingView(QWidget):
     def _render(self, figure) -> None:
         p = theme.current()
         d = self._data()
-        x = d["x_m"] * UNITS.show(1.0, Quantity.LENGTH)
+        unit = _mm()[UNITS.system]
+        x = d["x_m"] * UNITS.show(1.0, Quantity.LENGTH, unit)
         t = lambda arr: np.array([UNITS.show(v, Quantity.TEMPERATURE) for v in arr])  # noqa: E731
         ax1, ax2 = figure.subplots(2, 1, sharex=True)
         ax1.plot(x, t(d["wall_gas_k"]), color=p.signal, label="hot wall")
@@ -269,7 +273,7 @@ class CoolingView(QWidget):
             x, [UNITS.show(q, Quantity.HEAT_FLUX) for q in d["heat_flux_w_m2"]], color=p.signal
         )
         ax2.set_ylabel(f"q  [{UNITS.unit(Quantity.HEAT_FLUX)}]")
-        ax2.set_xlabel(f"Axial position from throat  [{UNITS.unit(Quantity.LENGTH)}]")
+        ax2.set_xlabel(f"Axial position from throat  [{unit}]")
         for ax in (ax1, ax2):
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
 
@@ -306,11 +310,12 @@ class StabilityView(QWidget):
             T_chamber=result.chamber_temperature,
             mean_mw=result.molecular_weight,
         )
+        unit = _mm()[UNITS.system]
         rows = [
             [
                 m.name,
                 f"{fmt(m.frequency)} Hz",
-                f"{fmt(UNITS.show(m.wavelength, Quantity.LENGTH))} {UNITS.unit(Quantity.LENGTH)}",
+                f"{fmt(UNITS.show(m.wavelength, Quantity.LENGTH, unit))} {unit}",
                 m.description,
             ]
             for m in sorted(instability.all_modes, key=lambda m: m.frequency)[:12]
@@ -318,9 +323,10 @@ class StabilityView(QWidget):
         self.table.set_rows(rows)
         chug = instability.chugging_frequency
         self.summary.setText(
-            f"Sound speed {fmt(instability.speed_of_sound)} m/s   "
-            f"Chamber {fmt(UNITS.show(run.contour.chamber_length, Quantity.LENGTH))} x "
-            f"{fmt(UNITS.show(2 * run.contour.chamber_radius, Quantity.LENGTH))} {UNITS.unit(Quantity.LENGTH)}"
+            f"Sound speed {fmt(UNITS.show(instability.speed_of_sound, Quantity.VELOCITY))} "
+            f"{UNITS.unit(Quantity.VELOCITY)}   "
+            f"Chamber {fmt(UNITS.show(run.contour.chamber_length, Quantity.LENGTH, unit))} x "
+            f"{fmt(UNITS.show(2 * run.contour.chamber_radius, Quantity.LENGTH, unit))} {unit}"
             + (f"   Chug estimate {fmt(chug)} Hz" if chug else "")
         )
         self.workspace.results["stability"] = instability

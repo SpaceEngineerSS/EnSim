@@ -37,13 +37,13 @@ UNITS = Units()
 
 
 def fmt(value: float | None, digits: int = 4) -> str:
-    """Engineering-friendly number: about ``digits`` significant figures, no exponent below 1e6."""
+    """Engineering-friendly number: about ``digits`` significant figures, no exponent below 1e9."""
     if value is None or value != value:
         return "–"
     magnitude = abs(value)
     if magnitude == 0.0:
         return "0"
-    if magnitude >= 1e6 or magnitude < 1e-3:
+    if magnitude >= 1e9 or magnitude < 1e-3:
         return f"{value:.{max(digits - 1, 1)}e}"
     integer_digits = len(str(int(magnitude))) if magnitude >= 1 else 0
     decimals = max(0, digits - integer_digits)

@@ -69,6 +69,7 @@ class Workspace(QObject):
     engine_started = pyqtSignal()
     engine_result = pyqtSignal(object)  # EngineResult
     engine_failed = pyqtSignal(str)
+    engine_outdated = pyqtSignal(bool)  # True while the inputs differ from the last run
     rocket_changed = pyqtSignal()
     message = pyqtSignal(str)  # short status line text
 
@@ -81,6 +82,7 @@ class Workspace(QObject):
         self.run: EngineRun | None = None
         self.results: dict[str, Any] = {}  # latest result per analysis, for reports
         self.engine_elapsed = 0.0
+        self._run_key: tuple | None = None
 
     @property
     def data(self) -> ProjectData:
@@ -104,6 +106,7 @@ class Workspace(QObject):
     def _reset(self) -> None:
         self.result = None
         self.run = None
+        self._run_key = None
         self.results.clear()
         self.project_loaded.emit()
         self.modified_changed.emit(False)
@@ -123,6 +126,8 @@ class Workspace(QObject):
                 self.modified_changed.emit(True)
             if section in ("rocket", "recovery"):
                 self.rocket_changed.emit()
+            if section == "engine" and self.result is not None:
+                self.engine_outdated.emit(not self.engine_is_current())
 
     # engine
 
@@ -143,23 +148,52 @@ class Workspace(QObject):
             nozzle_half_angle_deg=e.alpha_deg,
         )
 
+    def _engine_key(self) -> tuple:
+        engine = self.data.engine
+        return (self.engine_inputs(), engine.contraction_ratio, engine.characteristic_length)
+
+    def engine_is_current(self) -> bool:
+        """True if the engine result belongs to the inputs now in the project."""
+        if self.result is None:
+            return False
+        try:
+            return self._run_key == self._engine_key()
+        except ValueError:
+            return False
+
+    def current_result(self) -> EngineResult | None:
+        """The engine result, or None with a status message if it is missing or outdated.
+
+        Everything computed from the engine goes through here, so no study can
+        silently run on a result that no longer matches the inputs on screen.
+        """
+        if self.result is None:
+            self.message.emit("Run the engine first")
+            return None
+        if not self.engine_is_current():
+            self.message.emit("The engine inputs changed since the last run; run it again (F5)")
+            return None
+        return self.result
+
     def run_engine(self) -> None:
         try:
             inputs = self.engine_inputs()
+            key = self._engine_key()
         except ValueError as error:
             self.engine_failed.emit(str(error))
             return
-        geometry = (self.data.engine.contraction_ratio, self.data.engine.characteristic_length)
+        geometry = key[1:]
         self.engine_started.emit()
         self.tasks.submit(
             "engine",
             lambda ctx: compute_engine(inputs, *geometry, ctx),
-            on_result=self._engine_done,
+            on_result=lambda run: self._engine_done(run, key),
             on_error=self.engine_failed.emit,
         )
 
-    def _engine_done(self, run: EngineRun) -> None:
+    def _engine_done(self, run: EngineRun, key: tuple | None = None) -> None:
         self.run = run
+        self._run_key = key
         self.result = run.result
         self.engine_elapsed = run.elapsed
         self.results["engine"] = run.result

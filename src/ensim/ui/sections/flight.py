@@ -9,10 +9,11 @@ from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QSpinBox, QVBoxLayout, QWidg
 
 from ensim.core.flight_6dof import FlightResult6DOF, simulate_flight_6dof
 from ensim.core.monte_carlo import DispersionConfig, DispersionResult, run_monte_carlo
+from ensim.core.project_manager import flight_arguments
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
-from ..units import UNITS, fmt
+from ..units import UNITS
 from ..widgets.controls import (
     Form,
     Metric,
@@ -28,34 +29,7 @@ from .base import Section, caption, metric_row, tabs
 
 def _flight_kwargs(workspace) -> dict:
     """Arguments for simulate_flight_6dof from the project and the last engine run."""
-    result = workspace.result
-    rocket = workspace.rocket()
-    env = workspace.data.environment
-    rec = workspace.data.recovery
-    inputs = result.inputs
-    return {
-        "rocket": rocket,
-        "thrust_vac": result.vacuum.thrust,
-        "isp_vac": result.vacuum.isp,
-        "burn_time": rocket.engine.propellant_mass / result.vacuum.mass_flow_rate,
-        "exit_area": inputs.throat_area * inputs.expansion_ratio,
-        "nozzle_exit_pressure": result.vacuum.exit_pressure,
-        "launch_angle_deg": env.launch_angle,
-        "launch_azimuth_deg": env.launch_azimuth,
-        "rail_length": env.rail_length,
-        "wind_speed": env.wind_speed,
-        "wind_direction_deg": env.wind_direction,
-        "use_wgs84": env.use_wgs84,
-        "launch_latitude_deg": env.latitude,
-        "launch_longitude_deg": env.longitude,
-        "launch_altitude_m": env.launch_altitude,
-        "chute_diameter": rec.main_diameter,
-        "chute_cd": rec.main_cd,
-        "deploy_at_apogee": not rec.dual_deploy,
-        "main_deploy_altitude_m": rec.main_deploy_altitude,
-        "drogue_diameter": rec.drogue_diameter if rec.dual_deploy else 0.0,
-        "drogue_cd": rec.drogue_cd,
-    }
+    return flight_arguments(workspace.data, workspace.rocket(), workspace.result)
 
 
 class FlightSection(Section):
@@ -82,7 +56,9 @@ class FlightSection(Section):
         )
         form.heading("Weather")
         self.wind = form.add(
-            "Wind at 10 m", NumberField(0.0, 0.0, 40.0, Quantity.VELOCITY, decimals=1, step=0.5)
+            "Surface wind",
+            NumberField(0.0, 0.0, 40.0, Quantity.VELOCITY, decimals=1, step=0.5),
+            "Measured 10 m (33 ft) above the ground; it grows with height by the 1/7 power law",
         )
         self.wind_dir = form.add(
             "Wind from", NumberField(270.0, 0.0, 360.0, decimals=0, step=10.0, suffix="deg")
@@ -214,7 +190,7 @@ class FlightSection(Section):
     # run
 
     def run(self) -> None:
-        if self.workspace.result is None:
+        if not self.workspace.engine_is_current():
             self._pending = True
             self.set_running(True)
             self.workspace.message.emit("Running the engine first")
@@ -277,15 +253,43 @@ class FlightSection(Section):
         distance = np.hypot(result.landing_x, result.landing_y) if result.ground_impact else None
         self.m_range.set_value(distance)
 
+        self._show_events()
+        notes = []
+        if not result.success:
+            notes.append(result.abort_reason or "The vehicle did not lift off.")
+        if not result.ground_impact:
+            notes.append("Still airborne at the time limit.")
+        if result.forced_min_steps:
+            notes.append(f"{result.forced_min_steps} adaptive steps hit the minimum step size.")
+        if result.max_mach > 0.8:
+            notes.append(
+                f"Peak Mach {result.max_mach:.2f}: the constant drag coefficient and the "
+                "Barrowman centre of pressure are subsonic estimates."
+            )
+        self.flight_note.setText(
+            "  ".join(notes) or "US76 atmosphere; Barrowman aerodynamics; rigid body."
+        )
+        self.trajectory_plot.refresh()
+        self.history_plot.refresh()
+
+    def _show_events(self) -> None:
+        result = self._result
+        if result is None:
+            return
+        self.events.setHorizontalHeaderLabels(
+            [
+                "Event",
+                "Time  [s]",
+                f"Altitude  [{UNITS.unit(Quantity.LENGTH)}]",
+                f"Speed  [{UNITS.unit(Quantity.VELOCITY)}]",
+            ]
+        )
+
         def at(t):
             i = min(int(np.searchsorted(result.time, t)), len(result.time) - 1)
             return [
-                fmt(UNITS.show(result.position_z[i], Quantity.LENGTH))
-                + " "
-                + UNITS.unit(Quantity.LENGTH),
-                fmt(UNITS.show(result.velocity_magnitude[i], Quantity.VELOCITY))
-                + " "
-                + UNITS.unit(Quantity.VELOCITY),
+                float(UNITS.show(result.position_z[i], Quantity.LENGTH)),
+                float(UNITS.show(result.velocity_magnitude[i], Quantity.VELOCITY)),
             ]
 
         rows = [
@@ -297,9 +301,7 @@ class FlightSection(Section):
                 [
                     "Apogee",
                     result.apogee_time,
-                    fmt(UNITS.show(result.apogee_altitude, Quantity.LENGTH))
-                    + " "
-                    + UNITS.unit(Quantity.LENGTH),
+                    float(UNITS.show(result.apogee_altitude, Quantity.LENGTH)),
                     at(result.apogee_time)[1],
                 ]
             )
@@ -317,21 +319,10 @@ class FlightSection(Section):
             ]
         )
         self.events.set_rows(rows)
-        notes = []
-        if not result.success:
-            notes.append(result.abort_reason or "The vehicle did not lift off.")
-        if not result.ground_impact:
-            notes.append("Still airborne at the time limit.")
-        if result.forced_min_steps:
-            notes.append(f"{result.forced_min_steps} adaptive steps hit the minimum step size.")
-        self.flight_note.setText(
-            "  ".join(notes) or "Point-mass atmosphere US76; Barrowman aerodynamics; rigid body."
-        )
-        self.trajectory_plot.refresh()
-        self.history_plot.refresh()
 
     def restyle(self) -> None:
         if self.built:
+            self._show_events()
             self.trajectory_plot.restyle()
             self.history_plot.restyle()
             self.dispersion.plot.restyle()
@@ -422,6 +413,13 @@ class FlightSection(Section):
             linewidth=1.0,
         )
         axes[2].legend(["thrust", "drag"], loc="upper right")
+        # The wind profile falls to zero at the ground, which swings the angle of
+        # attack in the last metre; scale the axis on the flight before that
+        aloft = r.time < r.time[-1] - 1.0
+        if r.ground_impact and np.count_nonzero(aloft) > 2:
+            low, high = float(r.angle_of_attack[aloft].min()), float(r.angle_of_attack[aloft].max())
+            pad = max(0.08 * (high - low), 0.05)
+            axes[3].set_ylim(low - pad, high + pad)
         for ax in axes[2:]:
             ax.set_xlabel("Time  [s]")
         for ax in axes:
@@ -506,10 +504,13 @@ class DispersionView(QWidget):
 
     def run(self) -> None:
         ws = self.section.workspace
-        if ws.result is None:
-            ws.message.emit("Run the engine first")
+        if ws.current_result() is None:
             return
-        kwargs = _flight_kwargs(ws)
+        try:
+            kwargs = _flight_kwargs(ws)
+        except ValueError as error:
+            ws.message.emit(str(error))
+            return
         config = DispersionConfig(
             num_simulations=self.runs.value(),
             thrust_sigma=self.thrust_sigma.value_si(),
@@ -525,6 +526,10 @@ class DispersionView(QWidget):
             n_workers=self.workers.value(),
         )
         self.run_button.setEnabled(False)
+        # The same integrator as the single flight, so the nominal case matches it
+        dt = self.section.dt.value_si()
+        adaptive = self.section.adaptive.isChecked()
+        max_time = self.section.max_time.value_si()
 
         def work(ctx):
             return run_monte_carlo(
@@ -536,8 +541,9 @@ class DispersionView(QWidget):
                 launch_angle_deg=kwargs["launch_angle_deg"],
                 launch_azimuth_deg=kwargs["launch_azimuth_deg"],
                 exit_area=kwargs["exit_area"],
-                dt=0.02,
-                max_time=self.section.max_time.value_si(),
+                dt=dt,
+                use_adaptive=adaptive,
+                max_time=max_time,
                 rail_length=kwargs["rail_length"],
                 chute_diameter=kwargs["chute_diameter"],
                 deploy_at_apogee=kwargs["deploy_at_apogee"],
@@ -592,6 +598,7 @@ class DispersionView(QWidget):
         }
 
     def _render(self, figure) -> None:
+        from matplotlib.lines import Line2D
         from matplotlib.patches import Circle, Ellipse
         from matplotlib.ticker import MaxNLocator
 
@@ -620,7 +627,21 @@ class DispersionView(QWidget):
             )
             ax1.plot([0], [0], marker="^", color=p.text, markersize=6)
             ax1.set_aspect("equal", adjustable="datalim")
-            ax1.legend(["landings", "CEP", "99.7 % ellipse"], loc="upper right")
+            # Lines for the outlines, not the filled boxes patches get by default
+            ax1.legend(
+                handles=[
+                    Line2D([], [], linestyle="", marker="o", markersize=4, color=p.series[1]),
+                    Line2D([], [], color=p.text, linewidth=1.0),
+                    Line2D([], [], color=p.signal, linewidth=1.2),
+                    Line2D([], [], linestyle="", marker="^", markersize=6, color=p.text),
+                ],
+                labels=["landings", "CEP", "99.7 % ellipse", "pad"],
+                loc="upper left",
+                bbox_to_anchor=(0.0, -0.14),
+                ncols=4,
+                columnspacing=1.4,
+                handlelength=1.6,
+            )
         else:
             ax1.text(
                 0.5,

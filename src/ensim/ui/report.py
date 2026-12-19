@@ -37,6 +37,8 @@ def collect(workspace: Workspace) -> dict:
     }
     if workspace.result is not None:
         out["engine"] = workspace.result.to_dict()
+        # False if the inputs were edited after the run that produced these results
+        out["engine_matches_project"] = workspace.engine_is_current()
     flight = workspace.results.get("flight")
     if flight is not None:
         out["flight"] = {
@@ -84,6 +86,15 @@ def write_report(workspace: Workspace, path: Path) -> None:
         "",
         "## Engine",
         "",
+        *(
+            []
+            if data.get("engine_matches_project", True)
+            else [
+                "The engine inputs in the project were edited after this run; "
+                "the table shows the inputs the results belong to.",
+                "",
+            ]
+        ),
         "| Input | Value |",
         "|---|---|",
         f"| Propellants | {i.fuel} / {i.oxidizer} |",

@@ -77,6 +77,32 @@ def test_theme_switch_and_analysis_views(example, qapp):
     analysis.sweep.run()
     assert analysis.sweep._result is not None
     assert np.all(np.isfinite(analysis.sweep._result.isp_vacuum))
+    analysis.uncertainty.samples.setValue(200)
+    analysis.uncertainty.run()
+    spread = analysis.uncertainty._result
+    engine = win.workspace.result.operating
+    assert spread.nominal_thrust == pytest.approx(engine.thrust)
+    assert spread.thrust_mean == pytest.approx(engine.thrust, rel=0.01)
+    assert spread.isp_mean == pytest.approx(engine.isp, rel=0.01)
+    from ensim.utils.units import UnitSystem
+
+    optimise = analysis.optimize
+    for problem in ("nozzle", "stages", "ascent"):
+        optimise.problem.set_value(problem)
+        optimise.run()
+        assert optimise._result is not None, optimise.message.text()
+        labels = [optimise.table.item(r, 0).text() for r in range(optimise.table.rowCount())]
+        assert labels and all("_" not in label for label in labels)
+        assert "complete" not in optimise.message.text()
+    assert optimise._result.success, optimise.message.text()
+    values = {
+        optimise.table.item(r, 0).text(): optimise.table.item(r, 1).text()
+        for r in range(optimise.table.rowCount())
+    }
+    assert values["Burnout altitude"].endswith(" m")
+    win.set_units(UnitSystem.IMPERIAL)
+    assert optimise.table.item(3, 1).text().endswith(" ft")
+    win.set_units(UnitSystem.SI)
     analysis.moc._from_engine()
     analysis.moc.run()
     assert analysis.moc._contour is not None
@@ -103,6 +129,15 @@ def test_report_and_json_export(example, qapp, tmp_path):
     parsed = json.loads(data.read_text(encoding="utf-8"))
     assert parsed["engine"]["vacuum"]["isp"] == pytest.approx(win.workspace.result.vacuum.isp)
     assert parsed["flight"]["apogee_m"] > 0.0
+    assert parsed["engine_matches_project"] is True
+    assert "edited after this run" not in text
+
+    engine_inputs = win.workspace.data.engine
+    win.workspace.update("engine", of_ratio=engine_inputs.of_ratio + 0.1)
+    write_report(win.workspace, report)
+    write_json(win.workspace, data)
+    assert "edited after this run" in report.read_text(encoding="utf-8")
+    assert json.loads(data.read_text(encoding="utf-8"))["engine_matches_project"] is False
 
 
 def test_bad_project_file_is_reported_not_raised(window, tmp_path, monkeypatch):
@@ -134,3 +169,119 @@ def test_failed_cooling_run_clears_the_previous_result(example, qapp):
     assert cooling._results is None
     assert cooling.m_wall._si is None
     assert "pressure drop exceeds the inlet pressure" in cooling.note.text()
+
+
+def test_changed_engine_inputs_are_never_used_with_the_old_result(example, qapp):
+    win = example
+    win.show_section(0)
+    win.run_current()
+    workspace = win.workspace
+    first = workspace.result
+    assert workspace.engine_is_current()
+
+    engine = win.sections[0]
+    engine.pc.set_value_si(30e5)
+    engine.pc.changed_si.emit(30e5)
+    assert not workspace.engine_is_current()
+    assert "Inputs changed" in win.header._state.text()
+    messages = []
+    workspace.message.connect(messages.append)
+    assert workspace.current_result() is None
+    assert "changed since the last run" in messages[-1]
+
+    # Uncertainty refuses the outdated result; the flight runs the engine again first
+    win.show_section(3)
+    uncertainty = win.sections[3].uncertainty
+    uncertainty.run()
+    assert uncertainty._result is None
+    win.show_section(2)
+    win.run_current()
+    assert workspace.engine_is_current()
+    assert workspace.result is not first
+    assert workspace.result.inputs.chamber_pressure == pytest.approx(30e5)
+    assert win.sections[2]._result is not None
+    assert "Converged" in win.header._state.text()
+
+    # Putting the value back makes the result current again without a run
+    win.show_section(0)
+    engine.pc.set_value_si(31e5)
+    engine.pc.changed_si.emit(31e5)
+    assert "Inputs changed" in win.header._state.text()
+    engine.pc.set_value_si(30e5)
+    engine.pc.changed_si.emit(30e5)
+    assert workspace.engine_is_current()
+    assert "Converged" in win.header._state.text()
+
+
+def test_stage_table_follows_the_unit_system(example, qapp):
+    from ensim.utils.units import UnitSystem
+
+    win = example
+    win.show_section(1)
+    stages = win.sections[1].stages
+    before = stages._configs()
+    delta_v = stages._vehicle.get_total_delta_v()
+    assert "[t]" in stages.table.horizontalHeaderItem(1).text()
+    dry_tonnes = float(stages.table.item(0, 1).text())
+    try:
+        win.set_units(UnitSystem.IMPERIAL)
+        assert "[klb]" in stages.table.horizontalHeaderItem(1).text()
+        assert "[klbf]" in stages.table.horizontalHeaderItem(4).text()
+        assert "[ft/s]" in stages.breakdown.horizontalHeaderItem(1).text()
+        assert float(stages.table.item(0, 1).text()) == pytest.approx(
+            dry_tonnes * 2.2046226, rel=1e-5
+        )
+        after = stages._configs()
+        for old, new in zip(before, after, strict=True):
+            assert new["dry_mass"] == pytest.approx(old["dry_mass"], rel=1e-5)
+            assert new["thrust_vac_per_engine"] == pytest.approx(
+                old["thrust_vac_per_engine"], rel=1e-5
+            )
+        assert stages._vehicle.get_total_delta_v() == pytest.approx(delta_v, rel=1e-5)
+    finally:
+        win.set_units(UnitSystem.SI)
+    assert "[t]" in stages.table.horizontalHeaderItem(1).text()
+    assert float(stages.table.item(0, 1).text()) == pytest.approx(dry_tonnes, rel=1e-5)
+
+
+def test_tables_and_differences_use_the_selected_units(example, qapp):
+    from ensim.utils.units import UnitSystem
+
+    win = example
+    win.show_section(0)
+    win.run_current()
+    engine = win.sections[0]
+    engine.views.setCurrentIndex(4)  # Cooling
+    qapp.processEvents()
+    cooling = engine.cooling.widget
+    cooling.run()
+    assert cooling._results is not None
+    margin_k = cooling.m_margin._si
+    win.show_section(2)
+    win.run_current()
+    flight = win.sections[2]
+    win.show_section(3)
+    compare = win.sections[3].compare
+    compare.pin()
+    try:
+        win.set_units(UnitSystem.IMPERIAL)
+        qapp.processEvents()
+        # A temperature difference: 1 K is 1.8 °R, with no offset
+        assert cooling.m_margin._unit_label.text() == "°R"
+        assert cooling.m_margin._shown == pytest.approx(1.8 * margin_k)
+        assert flight.events.horizontalHeaderItem(2).text() == "Altitude  [ft]"
+        apogee_row = [
+            r
+            for r in range(flight.events.rowCount())
+            if flight.events.item(r, 0).text() == "Apogee"
+        ][0]
+        shown = float(flight.events.item(apogee_row, 2).text().replace("\u2009", ""))
+        assert shown == pytest.approx(flight._result.apogee_altitude / 0.3048, rel=1e-3)
+        assert compare.table.horizontalHeaderItem(3).text() == "Pc  [psi]"
+        pc = float(compare.table.item(0, 3).text().replace("\u2009", ""))
+        assert pc == pytest.approx(
+            win.workspace.result.inputs.chamber_pressure / 6894.757, rel=1e-3
+        )
+    finally:
+        win.set_units(UnitSystem.SI)
+    assert flight.events.horizontalHeaderItem(2).text() == "Altitude  [m]"

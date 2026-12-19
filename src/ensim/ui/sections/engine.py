@@ -32,6 +32,11 @@ def _propellant_items(keys) -> list[tuple[str, str, str]]:
     return items
 
 
+def _hardware_unit() -> str:
+    """Chamber and nozzle dimensions read better in millimetres or inches."""
+    return "mm" if UNITS.system == UnitSystem.SI else "in"
+
+
 class EngineSection(Section):
     title = "Engine"
     icon_name = "engine"
@@ -322,11 +327,14 @@ class EngineSection(Section):
         run = self.workspace.run
         if run is not None:
             c = run.contour
+            unit = _hardware_unit()
+
+            def size(metres: float) -> str:
+                return f"{fmt(UNITS.show(metres, Quantity.LENGTH, unit))} {unit}"
+
             self.contour_info.setText(
-                f"Throat {fmt(UNITS.show(2 * c.throat_radius, Quantity.LENGTH))} "
-                f"{UNITS.unit(Quantity.LENGTH)} dia.   Chamber {fmt(UNITS.show(c.chamber_length, Quantity.LENGTH))} "
-                f"{UNITS.unit(Quantity.LENGTH)} long   Nozzle {fmt(UNITS.show(c.nozzle_length, Quantity.LENGTH))} "
-                f"{UNITS.unit(Quantity.LENGTH)} long (80 % bell)"
+                f"Throat {size(2 * c.throat_radius)} dia.   Chamber {size(c.chamber_length)} "
+                f"long   Nozzle {size(c.nozzle_length)} long (80 % bell)"
             )
         for plot in (
             self.profile_plot,
@@ -384,7 +392,8 @@ class EngineSection(Section):
     def _render_profile(self, figure) -> None:
         run = self.workspace.run
         p = theme.current()
-        x = UNITS.show(1.0, Quantity.LENGTH) * run.contour.x
+        unit = _hardware_unit()
+        x = UNITS.show(1.0, Quantity.LENGTH, unit) * run.contour.x
         axes = figure.subplots(3, 1, sharex=True)
         pressure = run.profile["pressure"] / run.result.inputs.chamber_pressure
         axes[0].plot(x, pressure, color=p.signal)
@@ -398,7 +407,7 @@ class EngineSection(Section):
         axes[1].set_ylabel(f"T  [{UNITS.unit(Quantity.TEMPERATURE)}]")
         axes[2].plot(x, run.profile["mach"], color=p.series[2])
         axes[2].set_ylabel("Mach")
-        axes[2].set_xlabel(f"Axial position from throat  [{UNITS.unit(Quantity.LENGTH)}]")
+        axes[2].set_xlabel(f"Axial position from throat  [{unit}]")
         for ax in axes:
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
         axes[0].set_title("Frozen expansion along the wall contour")
@@ -410,7 +419,8 @@ class EngineSection(Section):
     def _render_contour(self, figure) -> None:
         run = self.workspace.run
         p = theme.current()
-        scale = UNITS.show(1.0, Quantity.LENGTH)
+        unit = _hardware_unit()
+        scale = UNITS.show(1.0, Quantity.LENGTH, unit)
         x, r = run.contour.x * scale, run.contour.r * scale
         ax = figure.add_subplot(111)
         ax.fill_between(x, r, -r, color=p.raised, linewidth=0)
@@ -419,8 +429,8 @@ class EngineSection(Section):
         ax.axhline(0.0, color=p.line_strong, linewidth=0.6, linestyle=(0, (6, 3, 1, 3)))
         ax.axvline(0.0, color=p.line_strong, linewidth=0.6)
         ax.set_aspect("equal", adjustable="datalim")
-        ax.set_xlabel(f"x  [{UNITS.unit(Quantity.LENGTH)}]")
-        ax.set_ylabel(f"r  [{UNITS.unit(Quantity.LENGTH)}]")
+        ax.set_xlabel(f"x  [{unit}]")
+        ax.set_ylabel(f"r  [{unit}]")
         ax.set_title("Chamber and nozzle wall")
         ax.grid(False)
 

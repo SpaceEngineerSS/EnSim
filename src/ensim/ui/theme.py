@@ -315,6 +315,7 @@ def matplotlib_rc(p: Palette | None = None) -> dict:
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
+        "axes.axisbelow": True,  # grid behind bars as well as lines
         "axes.prop_cycle": __import__("cycler").cycler(color=list(p.series)),
         "grid.color": p.line,
         "grid.linewidth": 0.6,
