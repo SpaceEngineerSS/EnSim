@@ -265,3 +265,30 @@ def test_the_wind_table_reaches_the_flight_arguments():
     assert flight_arguments(data, rocket, result)["wind_profile"] is None
     data.environment.wind_profile = [[0.0, 3.0, 270.0]]
     assert flight_arguments(data, rocket, result)["wind_profile"] == [[0.0, 3.0, 270.0]]
+
+
+def test_drag_settings_reach_the_rocket_and_bad_ones_are_refused(tmp_path):
+    manager = ProjectManager()
+    data = manager.new_project()
+    assert manager.build_rocket().drag_model == "constant"
+    data.rocket.drag_model = "geometry"
+    data.rocket.surface_roughness_um = 5.0
+    data.rocket.fin_thickness = 0.004
+    data.rocket.fin_profile = "airfoil"
+    rocket = manager.build_rocket()
+    assert rocket.drag_model == "geometry"
+    assert rocket.surface_roughness == pytest.approx(5e-6)
+    assert (rocket.fins.fin.thickness, rocket.fins.fin.profile) == (0.004, "airfoil")
+
+    for key, value, message in (
+        ("drag_model", "wind tunnel", "rocket.drag_model must be one of constant, geometry"),
+        ("fin_profile", "diamond", "rocket.fin_profile must be one of"),
+        ("fin_thickness", 0.0, "rocket.fin_thickness must be greater than 0"),
+        ("surface_roughness_um", -1.0, "rocket.surface_roughness_um must be between"),
+    ):
+        raw = manager.to_dict()
+        raw["rocket"][key] = value
+        path = tmp_path / f"{key}.ensim"
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        with pytest.raises(ProjectFileError, match=message):
+            ProjectManager().load(path)

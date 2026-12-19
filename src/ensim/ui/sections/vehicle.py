@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 
 from ensim.core.aero import analyze_rocket
 from ensim.core.constants import G0
+from ensim.core.drag import SURFACE_FINISHES, DragBuildup, drag_curve
 from ensim.core.rocket import NoseShape
 from ensim.core.staging import (
     create_custom_vehicle,
@@ -62,6 +63,7 @@ class VehicleSection(Section):
 
     def build(self) -> None:
         self._loading = False
+        self._drag = None
         self._redraw = QTimer(self)
         self._redraw.setSingleShot(True)
         self._redraw.setInterval(150)
@@ -97,8 +99,32 @@ class VehicleSection(Section):
         self.body_mass = form.add(
             "Mass", NumberField(2.5, 0.05, 5000.0, mass, decimals=3, step=0.1)
         )
+        form.heading("Drag")
+        self.drag_model = form.add(
+            "Model",
+            Choice(
+                [
+                    ("Constant", "constant", "One coefficient at every speed"),
+                    (
+                        "From geometry",
+                        "geometry",
+                        "Skin friction, nose, fin and base drag against Mach and Reynolds number",
+                    ),
+                ]
+            ),
+        )
         self.cd = form.add(
             "Axial drag coefficient", NumberField(0.45, 0.05, 2.0, decimals=3, step=0.01)
+        )
+        self.finish = form.add(
+            "Surface finish",
+            Choice(
+                [
+                    (name, height * 1e6, f"Roughness height {height * 1e6:g} µm")
+                    for name, height in SURFACE_FINISHES.items()
+                ]
+            ),
+            "Roughness height, which limits how far skin friction falls with Reynolds number",
         )
         form.heading("Fins")
         self.fin_count = QSpinBox()
@@ -115,6 +141,20 @@ class VehicleSection(Section):
         )
         self.fin_sweep = form.add(
             "Leading-edge sweep", NumberField(35.0, 0.0, 70.0, decimals=1, step=1.0, suffix="deg")
+        )
+        self.fin_thickness = form.add(
+            "Thickness", NumberField(0.003, 0.0005, 0.2, length, decimals=4, step=0.0005)
+        )
+        self.fin_profile = form.add(
+            "Edges",
+            Choice(
+                [
+                    ("Rounded", "rounded"),
+                    ("Square", "square"),
+                    ("Airfoil", "airfoil", "Rounded leading edge, tapered trailing edge"),
+                ]
+            ),
+            "Edge shape of the fin section; it sets the fin pressure drag",
         )
         self.fin_mass = form.add(
             "Mass (all fins)", NumberField(0.6, 0.01, 500.0, mass, decimals=3, step=0.05)
@@ -148,6 +188,7 @@ class VehicleSection(Section):
         self._fields = [
             self.nose_shape, self.nose_length, self.nose_mass, self.body_length, self.body_diameter,
             self.body_mass, self.cd, self.fin_count, self.fin_root, self.fin_tip, self.fin_span,
+            self.drag_model, self.finish, self.fin_thickness, self.fin_profile,
             self.fin_sweep, self.fin_mass, self.engine_mass, self.tank_length, self.propellant,
             self.dual, self.drogue_d, self.drogue_cd, self.main_d, self.main_cd, self.main_alt,
         ]  # fmt: skip
@@ -155,9 +196,17 @@ class VehicleSection(Section):
         self.fin_count.valueChanged.connect(lambda _v: self._store())
         self.name.editingFinished.connect(self._store)
         self.dual.toggled.connect(self._toggle_drogue)
+        self.drag_model.currentIndexChanged.connect(lambda _i: self._toggle_drag())
 
         self.stages = StagesView()
-        self.split(form, tabs(("Design", self._design_view()), ("Stages", self.stages)))
+        self.split(
+            form,
+            tabs(
+                ("Design", self._design_view()),
+                ("Drag", self._drag_view()),
+                ("Stages", self.stages),
+            ),
+        )
         self.workspace.project_loaded.connect(self.load_from_project)
         self.workspace.engine_result.connect(lambda _r: self._redraw.start())
         self.workspace.engine_outdated.connect(lambda _o: self._redraw.start())
@@ -180,6 +229,29 @@ class VehicleSection(Section):
         self.design_note.setContentsMargins(18, 0, 18, 10)
         layout.addWidget(self.design_note)
         return page
+
+    def _drag_view(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.m_cd_low = Metric("Cd at Mach 0.3", unit="", digits=3)
+        self.m_cd_peak = Metric("Cd peak", unit="", digits=3)
+        self.m_cd_peak_mach = Metric("Peak at Mach", unit="", digits=3)
+        self.m_cd_two = Metric("Cd at Mach 2", unit="", digits=3)
+        layout.addWidget(
+            metric_row(self.m_cd_low, self.m_cd_peak, self.m_cd_peak_mach, self.m_cd_two)
+        )
+        self.drag_plot = PlotCanvas(self._render_drag, self._drag_data, "")
+        layout.addWidget(self.drag_plot, 1)
+        self.drag_note = hint("")
+        self.drag_note.setContentsMargins(18, 0, 18, 10)
+        layout.addWidget(self.drag_note)
+        return page
+
+    def _toggle_drag(self) -> None:
+        geometry = self.drag_model.value() == "geometry"
+        self.cd.setEnabled(not geometry)
+        self.finish.setEnabled(geometry)
 
     def _toggle_drogue(self, on: bool) -> None:
         self.drogue_d.setEnabled(on)
@@ -206,6 +278,7 @@ class VehicleSection(Section):
                 (self.body_mass, rd.body_mass), (self.cd, rd.axial_drag_coefficient),
                 (self.fin_root, rd.fin_root_chord), (self.fin_tip, rd.fin_tip_chord),
                 (self.fin_span, rd.fin_span), (self.fin_sweep, rd.fin_sweep_angle),
+                (self.fin_thickness, rd.fin_thickness),
                 (self.fin_mass, rd.fin_mass), (self.engine_mass, rd.engine_mass_dry),
                 (self.tank_length, rd.tank_length), (self.propellant, rd.fuel_mass + rd.oxidizer_mass),
                 (self.drogue_d, rec.drogue_diameter), (self.drogue_cd, rec.drogue_cd),
@@ -214,6 +287,15 @@ class VehicleSection(Section):
             ):  # fmt: skip
                 field.set_value_si(value)
             self.fin_count.setValue(rd.fin_count)
+            self.drag_model.set_value(rd.drag_model)
+            self.fin_profile.set_value(rd.fin_profile)
+            if not self.finish.set_value(rd.surface_roughness_um):
+                # A roughness written by hand into the file keeps its own entry
+                self.finish.addItem(
+                    f"Custom ({rd.surface_roughness_um:g} µm)", rd.surface_roughness_um
+                )
+                self.finish.set_value(rd.surface_roughness_um)
+            self._toggle_drag()
             self.dual.setChecked(rec.dual_deploy)
             self._toggle_drogue(rec.dual_deploy)
         finally:
@@ -237,6 +319,10 @@ class VehicleSection(Section):
             body_diameter=self.body_diameter.value_si(),
             body_mass=self.body_mass.value_si(),
             axial_drag_coefficient=self.cd.value_si(),
+            drag_model=self.drag_model.value(),
+            surface_roughness_um=self.finish.value(),
+            fin_thickness=self.fin_thickness.value_si(),
+            fin_profile=self.fin_profile.value(),
             fin_count=self.fin_count.value(),
             fin_root_chord=self.fin_root.value_si(),
             fin_tip_chord=self.fin_tip.value_si(),
@@ -301,6 +387,88 @@ class VehicleSection(Section):
             notes.append("Margin above 4 calibers: the vehicle will weathercock strongly in wind.")
         self.design_note.setText("  ".join(notes) or "Barrowman static stability at Mach < 0.5.")
         self.diagram.refresh()
+        self._update_drag(result)
+
+    def _update_drag(self, result) -> None:
+        """Drag curves at sea level: coasting, and burning when the engine is known."""
+        rocket = self._rocket
+        mach = np.linspace(0.05, 3.0, 296)
+        exit_area = None if result is None else result.effective_exit_area
+        try:
+            coast = drag_curve(rocket, mach)
+            burning = None if exit_area is None else drag_curve(rocket, mach, exit_area=exit_area)
+            parts = None
+            if rocket.drag_model == "geometry":
+                buildup = DragBuildup.from_rocket(rocket)
+                rows = [buildup.components(float(m)) for m in mach]
+                parts = {key: np.array([row[key] for row in rows]) for key in rows[0]}
+        except ValueError as error:
+            self.drag_note.setText(str(error))
+            return
+        self._drag = {"mach": mach, "coast": coast, "burning": burning, "parts": parts}
+        peak = int(np.argmax(coast))
+        self.m_cd_low.set_value(float(np.interp(0.3, mach, coast)))
+        self.m_cd_peak.set_value(float(coast[peak]))
+        self.m_cd_peak_mach.set_value(float(mach[peak]) if parts is not None else None)
+        self.m_cd_two.set_value(float(np.interp(2.0, mach, coast)))
+        if parts is None:
+            self.drag_note.setText(
+                "The same coefficient at every speed. It underestimates drag near and above "
+                "Mach 1; choose the geometry model for flights faster than about Mach 0.8."
+            )
+        else:
+            self.drag_note.setText(
+                "Sea level, zero angle of attack, referred to the body cross-section. "
+                "Launch guides and other protrusions are not included."
+                + ("" if burning is not None else "  Run the engine for the burning curve.")
+            )
+        self.drag_plot.refresh()
+
+    def _drag_data(self) -> dict[str, np.ndarray]:
+        d = self._drag
+        data = {"mach": d["mach"], "cd_coasting": d["coast"]}
+        if d["burning"] is not None:
+            data["cd_burning"] = d["burning"]
+        if d["parts"] is not None:
+            for key in ("friction", "nose", "fins", "base"):
+                data[f"cd_{key}"] = d["parts"][key]
+        return data
+
+    def _render_drag(self, figure) -> None:
+        p = theme.current()
+        d = self._drag
+        ax = figure.add_subplot(111)
+        if d["parts"] is not None:
+            for index, (key, label) in enumerate(
+                (
+                    ("friction", "Skin friction"),
+                    ("base", "Base"),
+                    ("fins", "Fins"),
+                    ("nose", "Nose"),
+                )
+            ):
+                ax.plot(
+                    d["mach"],
+                    d["parts"][key],
+                    color=p.series[1 + index],
+                    linewidth=1.0,
+                    label=label,
+                )
+        if d["burning"] is not None and d["parts"] is not None:
+            ax.plot(
+                d["mach"],
+                d["burning"],
+                color=p.signal,
+                linewidth=1.2,
+                linestyle=(0, (4, 3)),
+                label="Total, engine burning",
+            )
+        ax.plot(d["mach"], d["coast"], color=p.signal, linewidth=1.8, label="Total, coasting")
+        ax.set_xlim(0.0, 3.0)
+        ax.set_ylim(0.0, None)
+        ax.set_xlabel("Mach number")
+        ax.set_ylabel("Drag coefficient")
+        ax.legend(loc="upper right", ncols=2)
 
     def _diagram_data(self) -> dict[str, np.ndarray]:
         x, r = self._outline()
@@ -402,6 +570,7 @@ class VehicleSection(Section):
     def restyle(self) -> None:
         if self.built:
             self.diagram.restyle()
+            self.drag_plot.restyle()
             self.stages.plot.restyle()
 
 

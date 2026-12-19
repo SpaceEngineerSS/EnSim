@@ -323,10 +323,17 @@ class FlightSection(Section):
         if result.forced_min_steps:
             notes.append(f"{result.forced_min_steps} adaptive steps hit the minimum step size.")
         if result.max_mach > 0.8:
-            notes.append(
-                f"Peak Mach {result.max_mach:.2f}: the constant drag coefficient and the "
-                "Barrowman centre of pressure are subsonic estimates."
-            )
+            if self.workspace.data.rocket.drag_model == "constant":
+                notes.append(
+                    f"Peak Mach {result.max_mach:.2f}: the constant drag coefficient and the "
+                    "Barrowman centre of pressure are subsonic estimates. The Vehicle page "
+                    "can build the drag up from the geometry against Mach."
+                )
+            else:
+                notes.append(
+                    f"Peak Mach {result.max_mach:.2f}: the Barrowman centre of pressure is "
+                    "a subsonic estimate."
+                )
         self.flight_note.setText(
             "  ".join(notes) or "US76 atmosphere; Barrowman aerodynamics; rigid body."
         )

@@ -32,6 +32,11 @@ message that names the field, for example
 }
 ```
 
+`rocket.drag_model` is `"constant"` (the default, and what files from before
+4.1 mean) or `"geometry"`; the geometry model also reads
+`surface_roughness_um`, `fin_thickness` and `fin_profile` (`rounded`, `square`
+or `airfoil`).
+
 `environment.wind_profile` is optional: a list of `[height, speed, direction]`
 rows in m, m/s and degrees, as loaded from a [wind table](../desktop/flight.md#wind-tables).
 When it is present and not empty it replaces `wind_speed` and `wind_direction`.

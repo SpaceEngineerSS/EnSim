@@ -125,6 +125,7 @@ class Fin:
     span: float = 0.08  # m (semi-span from body)
     sweep_angle: float = 30.0  # degrees (leading edge sweep)
     thickness: float = 0.003  # m
+    profile: str = "rounded"  # edge shape for drag: rounded, square or airfoil
 
     @property
     def area(self) -> float:
@@ -212,6 +213,10 @@ class Rocket:
     fins: FinSet = field(default_factory=FinSet)
     engine: EngineMount = field(default_factory=EngineMount)
     axial_drag_coefficient: float = 0.45
+    # "constant" uses the coefficient above at every speed; "geometry" builds
+    # the drag up from the shape against Mach and Reynolds number
+    drag_model: str = "constant"
+    surface_roughness: float = 20e-6  # m, roughness height for the geometry model
 
     def __post_init__(self):
         """Calculate component positions after init."""

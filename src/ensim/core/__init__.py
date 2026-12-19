@@ -78,6 +78,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
         "run_monte_carlo",
     ),
     "wind": ("WindProfile",),
+    "drag": ("DragBuildup", "drag_curve"),
     "optimization": (
         "OptimizationResult",
         "TrajectoryConstraints",

@@ -39,6 +39,7 @@ import numpy as np
 
 from ensim.core.aero import calculate_total_cp
 from ensim.core.constants import EARTH_RADIUS_MEAN, EARTH_ROTATION_RATE, G0
+from ensim.core.drag import DragBuildup, buildup_drag_coefficient
 from ensim.core.geodesy import (
     ecef_to_eci,
     ecef_to_eci_matrix,
@@ -479,7 +480,8 @@ _P_REF_DIAMETER = 23  # m
 _P_DAMPING = 24  # 1.0 to include pitch and yaw damping
 _P_POWERED = 25  # 1.0 while the engine burns; the integrator switches it between steps
 _P_WIND_LEVELS = 26  # rows of the wind table appended after the fixed entries, 0 for none
-_P_SIZE = 27  # fixed entries; a wind table follows as (height, east, north) triples
+_P_DRAG_TABLE = 27  # length of the drag build-up appended after the wind table, 0 for none
+_P_SIZE = 28  # fixed entries; a wind table follows as (height, east, north) triples
 
 _WIND_REFERENCE_HEIGHT = 10.0  # m, anemometer height for the surface wind
 _WIND_SHEAR_EXPONENT = 1.0 / 7.0  # neutral-stability power law
@@ -589,7 +591,7 @@ def _flight_evaluate(
         v_rel = v - wind_enu
     speed_rel = np.sqrt(v_rel[0] ** 2 + v_rel[1] ** 2 + v_rel[2] ** 2)
 
-    _, pressure, density, sound_speed = atmosphere_properties(air_altitude)
+    temperature, pressure, density, sound_speed = atmosphere_properties(air_altitude)
     qbar = 0.5 * density * speed_rel * speed_rel
 
     # Mass properties
@@ -625,7 +627,25 @@ def _flight_evaluate(
     moment_body = np.zeros(3)
     if speed_rel > 1e-6:
         unit = v_body / speed_rel
-        drag = qbar * p[_P_AREF] * (p[_P_CD] + p[_P_CHUTE_CDA] / p[_P_AREF])
+        cd = p[_P_CD]
+        drag_table = int(p[_P_DRAG_TABLE])
+        if drag_table > 0:
+            # Built up from the geometry; p[_P_CD] is then only the multiplier.
+            # A firing engine fills its part of the base, which takes that
+            # part of the base drag away.
+            base_fraction = 1.0
+            if burning:
+                base_fraction = min(1.0, max(0.0, 1.0 - p[_P_EXIT_AREA] / p[_P_AREF]))
+            first = _P_SIZE + 3 * levels
+            cd *= buildup_drag_coefficient(
+                p[first : first + drag_table],
+                speed_rel / sound_speed,
+                speed_rel,
+                density,
+                temperature,
+                base_fraction,
+            )
+        drag = qbar * p[_P_AREF] * (cd + p[_P_CHUTE_CDA] / p[_P_AREF])
         force_body -= drag * unit
         # Normal force from the crossflow: |F| = qbar A CN_alpha sin(total alpha)
         normal = np.array([0.0, -unit[1], -unit[2]]) * (qbar * p[_P_AREF] * p[_P_CN_ALPHA])
@@ -821,15 +841,24 @@ def _pack_parameters(
 ) -> np.ndarray:
     cp_total, cn_total, components = calculate_total_cp(rocket)
     levels = 0 if wind_table is None else len(wind_table)
-    p = np.zeros(_P_SIZE + 3 * levels)
+    if rocket.drag_model == "geometry":
+        drag_table = DragBuildup.from_rocket(rocket).packed()
+    elif rocket.drag_model == "constant":
+        drag_table = np.zeros(0)
+    else:
+        raise ValueError("The drag model must be 'constant' or 'geometry'")
+    p = np.zeros(_P_SIZE + 3 * levels + drag_table.size)
     p[_P_WIND_LEVELS] = levels
+    p[_P_DRAG_TABLE] = drag_table.size
     if wind_table is not None:
-        p[_P_SIZE:] = np.asarray(wind_table, dtype=np.float64).ravel()
+        p[_P_SIZE : _P_SIZE + 3 * levels] = np.asarray(wind_table, dtype=np.float64).ravel()
+    p[_P_SIZE + 3 * levels :] = drag_table
     p[_P_THRUST_VAC] = thrust_vac * throttle
     p[_P_EXIT_AREA] = exit_area
     p[_P_BURN_TIME] = burn_time
     p[_P_MDOT] = mdot
-    p[_P_CD] = rocket.axial_drag_coefficient * cd_factor
+    constant = rocket.drag_model == "constant"
+    p[_P_CD] = (rocket.axial_drag_coefficient if constant else 1.0) * cd_factor
     p[_P_AREF] = rocket.reference_area
     p[_P_CN_ALPHA] = cn_total
     p[_P_CP] = cp_total
@@ -1012,6 +1041,13 @@ def simulate_flight_6dof(
         wind_table = wind_profile.table()
 
     mdot = thrust_vac * throttle / (isp_vac * G0)
+    try:
+        # The drag build-up checks the geometry it needs
+        DragBuildup.from_rocket(rocket) if rocket.drag_model == "geometry" else None
+    except ValueError as error:
+        raise PhysicsViolationError(str(error)) from None
+    if rocket.drag_model not in ("constant", "geometry"):
+        raise PhysicsViolationError("The drag model must be 'constant' or 'geometry'")
     p = _pack_parameters(
         rocket,
         thrust_vac=thrust_vac,

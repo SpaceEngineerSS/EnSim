@@ -12,6 +12,23 @@
         - convert
         - display_unit
 
+## Drag
+
+::: ensim.core.drag
+    options:
+      members:
+        - DragBuildup
+        - drag_curve
+        - nose_pressure_cd
+        - skin_friction_coefficient
+
+## Wind
+
+::: ensim.core.wind
+    options:
+      members:
+        - WindProfile
+
 ## Projects
 
 ::: ensim.core.project_manager

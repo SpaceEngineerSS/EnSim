@@ -332,3 +332,39 @@ def test_a_wind_table_replaces_the_surface_wind(example, qapp, tmp_path):
     qapp.processEvents()
     assert len(win.workspace.data.environment.wind_profile) == 3
     assert not flight.wind.isEnabled()
+
+
+def test_the_geometry_drag_model_is_chosen_on_the_vehicle_page(example, qapp):
+    win = example
+    win.show_section(0)
+    win.run_current()
+    win.show_section(1)
+    qapp.processEvents()
+    vehicle = win.sections[1]
+    vehicle._redraw.stop()
+    vehicle._update_design()
+    assert vehicle.cd.isEnabled() and not vehicle.finish.isEnabled()
+    constant = win.workspace.data.rocket.axial_drag_coefficient
+    assert vehicle.m_cd_peak._si == pytest.approx(constant)
+    assert "underestimates" in vehicle.drag_note.text()
+
+    vehicle.drag_model.set_value("geometry")
+    vehicle._redraw.stop()
+    vehicle._update_design()
+    assert win.workspace.data.rocket.drag_model == "geometry"
+    assert not vehicle.cd.isEnabled() and vehicle.finish.isEnabled()
+    assert vehicle.m_cd_peak._si > 1.2 * vehicle.m_cd_low._si
+    assert 0.9 < vehicle.m_cd_peak_mach._si < 1.3
+    data = vehicle._drag_data()
+    assert {"mach", "cd_coasting", "cd_burning", "cd_friction", "cd_base"} <= set(data)
+    assert np.all(data["cd_burning"] <= data["cd_coasting"])
+
+    win.show_section(2)
+    win.run_current()
+    qapp.processEvents()
+    flight = win.sections[2]._result
+    assert flight is not None and flight.ground_impact
+    win.workspace.update("rocket", drag_model="constant")
+    win.run_current()
+    qapp.processEvents()
+    assert win.sections[2]._result.apogee_altitude != flight.apogee_altitude

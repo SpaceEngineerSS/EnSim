@@ -58,7 +58,12 @@ A converged answer is not a safe design.
 
 - One rigid body: no flexible modes, propellant slosh, roll from canted fins, or
   guidance and control.
-- Constant axial drag coefficient; it does not vary with Mach or Reynolds number.
+- Drag is either a constant coefficient or a semi-empirical build-up from the
+  geometry against Mach and Reynolds number. The build-up assumes a turbulent
+  boundary layer everywhere, gives a tangent ogive the wave drag of the cone
+  of the same proportions, leaves out launch guides and protrusions, and does
+  not change the axial force with angle of attack. It is an estimate, good to
+  some ten to twenty per cent, and not a substitute for a measured curve.
 - Barrowman normal force and centre of pressure, valid at small angles of
   attack. Pitch and yaw damping use the same subsonic normal-force
   derivatives; roll is neither driven nor damped.

@@ -15,8 +15,9 @@ tanks, with empty tanks, and the centre of pressure.
 | Input | Notes |
 |---|---|
 | Nose | Shape (conical, tangent ogive, elliptical, parabolic, LD-Haack), length and mass. The nose diameter follows the body. |
-| Body | Length, diameter, mass and the axial drag coefficient used in flight. |
-| Fins | Count, root and tip chord, span, leading-edge sweep and the mass of the whole set. |
+| Body | Length, diameter and mass. |
+| Drag | *Constant* flies one axial drag coefficient at every speed. *From geometry* builds the drag up from skin friction, nose, fins and base against Mach and Reynolds number, using the surface finish; see [drag](#drag). |
+| Fins | Count, root and tip chord, span, leading-edge sweep, thickness, the shape of the edges and the mass of the whole set. Thickness and edges only enter the geometry drag model. |
 | Propulsion | Dry mass of engine and tanks, tank length and propellant mass. The propellant is split into fuel and oxidizer at the engine's O/F. |
 | Recovery | Main parachute diameter and drag coefficient, and with dual deployment a drogue that opens at apogee while the main waits for a set altitude. |
 
@@ -28,6 +29,22 @@ wind. **Thrust / weight** uses the sea-level thrust of the last engine run, and
 
 The centre of pressure comes from the Barrowman equations, which hold for
 small angles of attack at subsonic speed.
+
+## Drag
+
+The Drag tab plots the drag coefficient the flight will use against Mach
+number at sea level. With the geometry model it shows each source, the total
+while coasting and, once the engine has run, the total while burning, when the
+jet fills part of the base. The numbers above the plot are the coefficient at
+Mach 0.3, the transonic peak and where it lies, and the value at Mach 2.
+
+Use the geometry model for any flight that passes about Mach 0.8: a constant
+coefficient has no transonic drag rise and gives too much altitude. Keep the
+constant model when you have a coefficient fitted to a flown trajectory of a
+subsonic vehicle. The [method](../theory/flight.md#drag) leaves out launch
+guides and other protrusions.
+
+Projects made before 4.1 keep the constant model until you change it.
 
 ## Stages
 

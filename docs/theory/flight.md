@@ -74,8 +74,9 @@ does, the run stops with the two numbers in the message.
 Forces come from the air-relative velocity, including wind, and the US
 Standard Atmosphere 1976:
 
-- **Axial drag** $D=\bar q\,A_\text{ref}\,C_D$ with the constant $C_D$ from the
-  Vehicle page, plus the drag area of any open parachute.
+- **Axial drag** $D=\bar q\,A_\text{ref}\,C_D$, plus the drag area of any open
+  parachute. $C_D$ is either the constant from the Vehicle page or built up
+  from the geometry against Mach and Reynolds number; see [drag](#drag).
 - **Normal force** from Barrowman's method: nose and fin normal-force
   derivatives summed to $C_{N\alpha}$, acting at the combined centre of pressure.
   It produces the restoring moment about the centre of gravity,
@@ -98,9 +99,102 @@ Standard Atmosphere 1976:
     centre of pressure (Mandell, Caporaso and Bengen). Roll is not damped, and
     nothing in the model drives it.
 
-$C_D$ does not change with Mach number. For transonic flights, use the
-average of the drag curve over the speeds the vehicle spends most time at,
-or tune it to a flown trajectory.
+## Drag
+
+A vehicle carries one of two drag models.
+
+**Constant.** One $C_D$ at every speed. It suits subsonic flights and
+coefficients tuned to a flown trajectory. Near Mach 1 it misses the drag rise,
+so a flight that goes transonic comes out too high.
+
+**From geometry.** A component build-up after Barrowman, in the form Niskanen
+collected for OpenRocket. All parts refer to the body cross-section
+$A_\text{ref}$:
+
+$$
+C_D=C_{D,\text{friction}}+C_{D,\text{nose}}+C_{D,\text{fins}}
++\left(1-\frac{A_e}{A_\text{ref}}\right)_{\!\text{burning}}C_{D,\text{base}} .
+$$
+
+*Skin friction.* The boundary layer is taken as turbulent from the nose. With
+the Reynolds number on the vehicle length, $Re=\rho V L/\mu$ (Sutherland
+viscosity), and the roughness height $R_s$ of the finish,
+
+$$
+C_f=\max\left[\frac{1}{(1.50\ln Re-5.6)^2},\;0.032\left(\frac{R_s}{L}\right)^{0.2}\right],
+$$
+
+with the smooth-wall value held below $Re=10^4$. A painted airframe is
+roughness-limited for most of a flight, and friction then no longer falls as
+the Reynolds number grows. Compressibility lowers it: by $1-0.1M^2$ below
+Mach 0.9, and above Mach 1.1 by $(1+0.15M^2)^{-0.58}$ on a smooth wall or
+$(1+0.18M^2)^{-1}$ on a rough one, but never below the smooth-wall result. The
+two are blended between Mach 0.9 and 1.1. Body and fins then contribute
+
+$$
+C_{D,\text{friction}}=C_f\,
+\frac{\left(1+\dfrac{1}{2f_B}\right)A_\text{wet,body}
++\left(1+\dfrac{2t}{\bar c}\right)A_\text{wet,fins}}{A_\text{ref}},
+$$
+
+where $f_B$ is the fineness ratio of the vehicle, $t$ the fin thickness and
+$\bar c$ its mean aerodynamic chord. The nose surface is integrated along its
+profile.
+
+*Nose.* A nose that meets the body smoothly has no pressure drag at low
+speed; a cone has $0.8\sin^2\varepsilon$ from its half-angle
+$\varepsilon$. Above Mach 1.3 a cone follows
+
+$$
+C_{D,\text{nose}}=2.1\sin^2\varepsilon+\frac{0.5\sin\varepsilon}{\sqrt{M^2-1}},
+$$
+
+and between Mach 1 and 1.3 a cubic that starts from $\sin\varepsilon$ with
+slope $\tfrac{4}{\gamma+1}(1-0.5\sin\varepsilon)$ at Mach 1 and joins the
+supersonic curve with its slope. A tangent ogive is given the drag of the cone
+of the same length and diameter. Elliptical, parabolic and LD-Haack noses use
+Stoney's free-flight measurements at fineness ratio 3, carried to the nose's
+own fineness ratio $f_N$ towards the blunt cylinder $C_0$ at $f_N=0$:
+
+$$
+C_{D,\text{nose}}=C_0\left(\frac{C_3}{C_0}\right)^{\log_4(f_N+1)},\qquad
+C_0=0.85\,\frac{q_\text{stag}}{q}.
+$$
+
+Below the first measured Mach number, and below Mach 1 for cones and ogives,
+the curve is $aM^b$ above the low-speed value, matched in value and slope.
+
+*Fins.* The leading edge is a cylinder in cross flow, turned by the sweep
+angle $\Gamma$ of the leading edge; the trailing edge carries base drag. Per
+fin frontal area $N\,t\,s$,
+
+$$
+C_{D,\text{LE}}=\cos^2\Gamma\begin{cases}
+(1-M^2)^{-0.417}-1 & M<0.9\\
+1-1.785\,(M-0.9) & 0.9\le M<1\\
+1.214-0.502/M^2+0.1095/M^4 & M\ge 1 ,
+\end{cases}
+$$
+
+for rounded and airfoil sections; a square edge takes the blunt-cylinder
+value $C_0$. The trailing edge adds the full base coefficient for a square
+section, half of it for a rounded one and nothing for an airfoil.
+
+*Base.*
+
+$$
+C_{D,\text{base}}=\begin{cases}0.12+0.13M^2 & M<1\\ 0.25/M & M\ge 1 .\end{cases}
+$$
+
+While the engine burns, the jet fills the part $A_e/A_\text{ref}$ of the
+base, and that part of the base drag is removed.
+
+The build-up leaves out launch guides and other protrusions and the change of
+axial force with angle of attack, and it treats a boundary layer that is
+turbulent everywhere. Expect it within ten to twenty per cent of a measured
+curve; the `cd_factor` argument and the drag scatter of the dispersion study
+multiply it. For the documentation's sounding rocket it gives 0.44 at Mach
+0.3, a peak of 0.79 at Mach 1.05 and 0.50 at Mach 2.
 
 ## Wind
 
@@ -165,6 +259,14 @@ flown in six degrees of freedom.
 - G. K. Mandell, G. J. Caporaso and W. P. Bengen, *Topics in Advanced Model
   Rocketry*, MIT Press, 1973 (corrective, aerodynamic damping and jet damping
   moments).
+- S. Niskanen, *OpenRocket technical documentation*, 2013 (drag build-up,
+  section 3.4 and appendix B), after J. S. Barrowman, *The Practical
+  Calculation of the Aerodynamic Characteristics of Slender Finned Vehicles*,
+  M.Sc. thesis, Catholic University of America, 1967.
+- S. F. Hoerner, *Fluid-Dynamic Drag*, published by the author, 1965
+  (roughness heights, cone wave drag, stagnation pressure).
+- W. E. Stoney, *Collection of Zero-Lift Drag Data on Bodies of Revolution
+  from Free-Flight Investigations*, NASA TR R-100, 1961 (nose pressure drag).
 - *U.S. Standard Atmosphere, 1976*, NOAA/NASA/USAF.
 - E. B. Jackson et al., *Assessment of Flight Simulation Accuracy and
   Consistency*, NASA/TM-2015-218675.

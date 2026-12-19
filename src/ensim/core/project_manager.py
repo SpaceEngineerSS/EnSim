@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
+from ensim.core.drag import DRAG_MODELS, FIN_PROFILES
 from ensim.core.propellants import LEGACY_NAMES
 from ensim.core.recovery import DeployTrigger, Parachute
 from ensim.core.rocket import BodyTube, EngineMount, Fin, FinSet, NoseCone, NoseShape, Rocket
@@ -67,11 +68,15 @@ class RocketData:
     body_mass: float = 2.5
     body_material: str = "fiberglass"
     axial_drag_coefficient: float = 0.45
+    drag_model: str = "constant"  # or "geometry": built up from the shape against Mach
+    surface_roughness_um: float = 20.0  # roughness height for the geometry drag model
     fin_count: int = 4
     fin_root_chord: float = 0.26
     fin_tip_chord: float = 0.10
     fin_span: float = 0.16
     fin_sweep_angle: float = 35.0
+    fin_thickness: float = 0.003
+    fin_profile: str = "rounded"  # edges, for drag: rounded, square or airfoil
     fin_mass: float = 0.6
     fin_material: str = "plywood"
     engine_mass_dry: float = 2.0
@@ -167,6 +172,8 @@ _LIMITS: dict[str, tuple[float, float, bool]] = {
     "rocket.fin_tip_chord": _NOT_NEGATIVE,
     "rocket.fin_span": _POSITIVE,
     "rocket.fin_sweep_angle": (-89.0, 89.0, True),
+    "rocket.fin_thickness": _POSITIVE,
+    "rocket.surface_roughness_um": (0.0, 5000.0, True),
     "rocket.fin_mass": _NOT_NEGATIVE,
     "rocket.engine_mass_dry": _NOT_NEGATIVE,
     "rocket.tank_length": _POSITIVE,
@@ -397,6 +404,12 @@ class ProjectManager:
                 f"rocket.nose_shape must be one of {choices}; the file has "
                 f"'{data.rocket.nose_shape}'"
             ) from None
+        for key, allowed in (("drag_model", DRAG_MODELS), ("fin_profile", FIN_PROFILES)):
+            value = getattr(data.rocket, key)
+            if value not in allowed:
+                raise ProjectFileError(
+                    f"rocket.{key} must be one of {', '.join(allowed)}; the file has '{value}'"
+                )
 
         if _major_version(data.version) < 4:
             # 3.x and older treated every reactant as a 298 K gas under these names
@@ -462,6 +475,8 @@ class ProjectManager:
         return Rocket(
             name=rd.name,
             axial_drag_coefficient=rd.axial_drag_coefficient,
+            drag_model=rd.drag_model,
+            surface_roughness=rd.surface_roughness_um * 1e-6,
             nose=NoseCone(
                 shape=nose_shape,
                 length=rd.nose_length,
@@ -481,6 +496,8 @@ class ProjectManager:
                     tip_chord=rd.fin_tip_chord,
                     span=rd.fin_span,
                     sweep_angle=rd.fin_sweep_angle,
+                    thickness=rd.fin_thickness,
+                    profile=rd.fin_profile,
                 ),
                 count=rd.fin_count,
                 mass=rd.fin_mass,

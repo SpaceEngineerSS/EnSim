@@ -4,6 +4,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Physics
+
+- Drag from the geometry. A vehicle can now build its drag coefficient up
+  from skin friction, nose pressure and wave drag, fin edges and base drag,
+  against Mach and Reynolds number, after Barrowman and Niskanen with
+  Stoney's nose data. The transonic drag rise that the constant coefficient
+  lacks lowers the apogee of a flight through Mach 1, by about a seventh in the
+  flights tried. Choose *From geometry* under Drag on the Vehicle page, or set
+  `rocket.drag_model = "geometry"`; existing projects and scripts keep the
+  constant coefficient. The Vehicle page has a Drag tab with the curve and
+  its parts, and new inputs for surface finish, fin thickness and fin edges.
+- Pitch and yaw damping in the flight model: the aerodynamic damping moment
+  from the Barrowman normal-force derivatives of body and fins, and jet
+  damping while the engine burns. Oscillations after rail exit and after gusts
+  die out faster, and a rocket leaving the rail into a crosswind turns into it
+  more slowly: the documentation's sounding-rocket example in a 4 m/s wind
+  reaches about 2 % more altitude. A vertical flight in still air is
+  unchanged. `simulate_flight_6dof(..., pitch_damping=False)` gives the 4.0
+  behaviour.
+
 ### Added
 
 - Wind tables. The Flight page loads a measured or forecast profile (height,
@@ -13,17 +33,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   dispersion study scatters it with one speed factor and one turn per flight.
   In the library: `ensim.core.wind.WindProfile` and
   `simulate_flight_6dof(..., wind_profile=...)`.
-
-### Physics
-
-- Pitch and yaw damping in the flight model: the aerodynamic damping moment
-  from the Barrowman normal-force derivatives of body and fins, and jet
-  damping while the engine burns. Oscillations after rail exit and after gusts
-  die out faster, and a rocket leaving the rail into a crosswind turns into it
-  more slowly: the documentation's sounding-rocket example in a 4 m/s wind
-  reaches about 2 % more altitude. A vertical flight in still air is
-  unchanged. `simulate_flight_6dof(..., pitch_damping=False)` gives the 4.0
-  behaviour.
 
 ## [4.0.1] - 2026-12-19
 

@@ -101,6 +101,22 @@ efficiency, so that the flight's thrust at any altitude is the engine's own:
 `motor.performance_at(p).thrust`. `launch_altitude_m` raises the pad above sea
 level; the air and the back pressure then start from that altitude.
 
+By default the rocket flies its constant `axial_drag_coefficient`. To build
+the drag up from the geometry against Mach and Reynolds number instead:
+
+```python
+from ensim.core.drag import DragBuildup
+
+rocket.drag_model = "geometry"
+rocket.surface_roughness = 20e-6            # m, ordinary paint
+rocket.fins.fin.profile = "rounded"         # or "square", "airfoil"
+
+drag = DragBuildup.from_rocket(rocket)
+drag.coefficient(0.3)                       # 0.435
+drag.components(1.05)                       # friction 0.247, nose 0.185, fins 0.117, base 0.238
+drag.coefficient(0.3, exit_area=0.004)      # 0.389 with the engine burning
+```
+
 A measured wind replaces `wind_speed` and `wind_direction_deg`:
 
 ```python
