@@ -41,7 +41,7 @@ def _format_engine(result: Any) -> str:
             ]
         ),
         "",
-        "Nozzle",
+        "Nozzle, shifting equilibrium" if inputs.nozzle_flow == "shifting" else "Nozzle, frozen",
     ]
     rows = [("Isp vacuum", f"{result.vacuum.isp:8.1f} s")]
     if result.sea_level is not None:
@@ -94,6 +94,7 @@ def cmd_engine(args: argparse.Namespace) -> int:
         eta_cstar=args.eta_cstar,
         eta_cf=args.eta_cf,
         nozzle_half_angle_deg=args.half_angle,
+        nozzle_flow=args.nozzle,
     )
     result = analyze_engine(inputs)
     if args.json is not None:
@@ -121,6 +122,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         eta_cstar=engine.eta_cstar,
         eta_cf=engine.eta_cf,
         nozzle_half_angle_deg=engine.alpha_deg,
+        nozzle_flow=engine.nozzle_flow,
     )
     result = analyze_engine(inputs)
     output: dict[str, Any] = {"project": str(args.project), "engine": result.to_dict()}
@@ -292,6 +294,12 @@ def build_parser() -> argparse.ArgumentParser:
     engine.add_argument("--eta-cstar", type=float, default=1.0, help="c* efficiency")
     engine.add_argument("--eta-cf", type=float, default=1.0, help="thrust coefficient efficiency")
     engine.add_argument("--half-angle", type=float, default=15.0, help="nozzle half-angle, deg")
+    engine.add_argument(
+        "--nozzle",
+        choices=("frozen", "shifting"),
+        default="frozen",
+        help="composition frozen at the chamber (default) or shifting equilibrium",
+    )
     engine.add_argument(
         "--json", nargs="?", const="-", metavar="FILE", help="write JSON (to stdout without FILE)"
     )

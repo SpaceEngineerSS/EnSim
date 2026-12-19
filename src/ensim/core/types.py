@@ -352,6 +352,11 @@ class CalculationError(Exception):
     pass
 
 
+# Nozzle expansion models of the engine: composition frozen at the chamber,
+# or chemical equilibrium maintained down the nozzle
+NOZZLE_FLOWS = ("frozen", "shifting")
+
+
 class ConvergenceError(CalculationError):
     """Exception raised when solver fails to converge."""
 

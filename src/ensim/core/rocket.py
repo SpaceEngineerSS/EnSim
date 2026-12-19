@@ -10,6 +10,9 @@ from enum import Enum
 
 import numpy as np
 
+DRAG_MODELS = ("constant", "geometry")
+FIN_PROFILES = ("rounded", "square", "airfoil")
+
 
 class NoseShape(Enum):
     """Nose cone shape types."""

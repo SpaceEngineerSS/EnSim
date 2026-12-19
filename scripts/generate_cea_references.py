@@ -3,8 +3,9 @@
 Requires NASA's official Python package (``pip install cea==3.3.2``), which
 is not an EnSim dependency. Each case is a rocket problem with the
 reactants as stored: cryogens at their normal boiling points, storables
-as liquids at 298.15 K. Composition is frozen at the chamber (n_frz=1), the
-same assumption EnSim's nozzle model makes.
+as liquids at 298.15 K. Each case is solved twice: with the composition
+frozen at the chamber (n_frz=1) and in shifting equilibrium, the two nozzle
+models of EnSim.
 
     python scripts/generate_cea_references.py
 """
@@ -41,6 +42,14 @@ FIELDS = [
     "gamma_frozen",
     "c_star",
     "isp_vacuum_frozen",
+    "c_star_equilibrium",
+    "isp_vacuum_equilibrium",
+    "throat_pressure_bar_equilibrium",
+    "throat_temperature_equilibrium",
+    "exit_pressure_bar_equilibrium",
+    "exit_temperature_equilibrium",
+    "exit_mach_equilibrium",
+    "exit_molecular_weight_equilibrium",
 ]
 
 
@@ -65,6 +74,14 @@ def run_case(fuel, fuel_t, oxidizer, oxidizer_t, of_ratio, pc_bar, area_ratio):
     if not solution.converged:
         raise RuntimeError(f"CEA did not converge for {fuel}/{oxidizer}")
 
+    shifting_solver = cea.RocketSolver(products, reactants=reactants)
+    shifting = cea.RocketSolution(shifting_solver)
+    shifting_solver.solve(
+        shifting, weights, pc_bar, supar=[area_ratio], iac=True, hc=h_mixture / cea.R
+    )
+    if not shifting.converged:
+        raise RuntimeError(f"CEA equilibrium expansion did not converge for {fuel}/{oxidizer}")
+
     eq = cea.EqSolver(products, reactants=reactants)
     chamber = cea.EqSolution(eq)
     eq.solve(chamber, cea.HP, h_mixture / cea.R, pc_bar, weights)
@@ -74,6 +91,15 @@ def run_case(fuel, fuel_t, oxidizer, oxidizer_t, of_ratio, pc_bar, area_ratio):
         "gamma_frozen": chamber.cp_fr / chamber.cv_fr,
         "c_star": solution.c_star[-1],
         "isp_vacuum_frozen": solution.Isp_vacuum[-1] / 9.80665,
+        # Stations of the equilibrium solution: chamber, throat, exit
+        "c_star_equilibrium": shifting.c_star[-1],
+        "isp_vacuum_equilibrium": shifting.Isp_vacuum[-1] / 9.80665,
+        "throat_pressure_bar_equilibrium": shifting.P[1],
+        "throat_temperature_equilibrium": shifting.T[1],
+        "exit_pressure_bar_equilibrium": shifting.P[-1],
+        "exit_temperature_equilibrium": shifting.T[-1],
+        "exit_mach_equilibrium": shifting.Mach[-1],
+        "exit_molecular_weight_equilibrium": shifting.MW[-1],
     }
 
 
@@ -93,7 +119,10 @@ def main() -> None:
             }
         )
     with OUTPUT.open("w", newline="", encoding="utf-8") as handle:
-        handle.write(f"# NASA CEA {version('cea')} rocket problems, frozen at the chamber\n")
+        handle.write(
+            f"# NASA CEA {version('cea')} rocket problems, frozen at the chamber "
+            "and in shifting equilibrium\n"
+        )
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(rows)

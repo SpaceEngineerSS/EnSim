@@ -224,6 +224,10 @@ def report_blocks(workspace: Workspace) -> list[Block]:
                 ["Throat area", f"{i.throat_area * 1e4:g} cm²"],
                 ["c* and Cf efficiency", f"{i.eta_cstar:g}, {i.eta_cf:g}"],
                 ["Divergence half-angle", f"{i.nozzle_half_angle_deg:g} deg"],
+                [
+                    "Nozzle expansion",
+                    "shifting equilibrium" if i.nozzle_flow == "shifting" else "frozen composition",
+                ],
             ],
         )
     )
@@ -256,7 +260,13 @@ def report_blocks(workspace: Workspace) -> list[Block]:
             ],
         ),
         ("figure", "nozzle", "Nozzle contour."),
-        ("figure", "nozzle_flow", "Flow along the nozzle, frozen composition."),
+        (
+            "figure",
+            "nozzle_flow",
+            "Flow along the nozzle, in shifting equilibrium."
+            if i.nozzle_flow == "shifting"
+            else "Flow along the nozzle, frozen composition.",
+        ),
         ("figure", "altitude", "Thrust and specific impulse against altitude."),
         ("figure", "cooling", "Regenerative cooling along the chamber."),
     ]
@@ -279,8 +289,14 @@ def report_blocks(workspace: Workspace) -> list[Block]:
         (
             "text",
             "Chamber equilibrium by Gibbs energy minimisation with NASA Glenn data; propellants "
-            "enter in their storage state. The nozzle expands the chamber composition frozen, "
-            "with temperature-dependent heat capacity. Flight uses a rigid-body 6-DOF model with "
+            "enter in their storage state. The nozzle expands the gas "
+            + (
+                "in shifting chemical equilibrium, the upper bound of performance. "
+                if i.nozzle_flow == "shifting"
+                else "with the chamber composition frozen and temperature-dependent heat "
+                "capacity, the lower bound of performance. "
+            )
+            + "Flight uses a rigid-body 6-DOF model with "
             "Barrowman aerodynamics and the US Standard Atmosphere 1976. See the model "
             "limitations page of the documentation before using these numbers for design "
             "decisions.",

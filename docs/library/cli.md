@@ -22,7 +22,7 @@ Chamber
   molecular weight    21.770 g/mol
   c*                  1809.2 m/s
 
-Nozzle
+Nozzle, frozen
   Isp vacuum        337.7 s
   Isp sea level     272.2 s
   exit Mach         4.234
@@ -52,6 +52,7 @@ Composition (mole fraction)
 | `--throat-area` | Throat area, cm². Without it, thrust and mass flow are not reported. |
 | `--eta-cstar`, `--eta-cf` | Efficiencies (default 1). |
 | `--half-angle` | Conical divergence half-angle, degrees (default 15). |
+| `--nozzle` | `frozen` (default) keeps the chamber composition down the nozzle; `shifting` keeps it in chemical equilibrium. |
 | `--json [FILE]` | Machine-readable output, to standard output without a file name. |
 
 ## run

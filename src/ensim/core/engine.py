@@ -11,10 +11,13 @@ Propellants are named by the keys of :data:`ensim.core.propellants.PROPELLANTS`
 (LH2, LOX, RP-1, NTO, ...) and enter the chamber in their storage state. Any
 other name is looked up in the thermo database and treated as a gas.
 
-The chamber composition comes from Gibbs energy minimisation. The nozzle
-expands that composition frozen, with temperature-dependent heat capacity
-(:mod:`ensim.core.frozen_flow`); this matches NASA CEA's frozen rocket problem
-and slightly understates Isp compared with shifting equilibrium.
+The chamber composition comes from Gibbs energy minimisation. By default the
+nozzle expands that composition frozen, with temperature-dependent heat
+capacity (:mod:`ensim.core.frozen_flow`), which is NASA CEA's frozen rocket
+problem and the lower bound of performance. ``nozzle_flow="shifting"`` keeps
+the gas in chemical equilibrium down the nozzle
+(:mod:`ensim.core.shifting_flow`), CEA's equilibrium problem and the upper
+bound. A real nozzle lies between the two.
 
 Efficiencies scale the ideal result: c* by ``eta_cstar``, the thrust
 coefficient by ``eta_cf``, and the momentum term by the conical divergence
@@ -33,7 +36,22 @@ from .constants import G0, P_ATM
 from .frozen_flow import FrozenNozzle, frozen_nozzle
 from .propellants import PROPELLANTS
 from .propulsion import PerformanceResult
-from .types import ConvergenceError, EquilibriumResult, SpeciesDatabase
+from .shifting_flow import ShiftingNozzle, shifting_nozzle
+from .types import NOZZLE_FLOWS, ConvergenceError, EquilibriumResult, SpeciesDatabase
+
+
+def expand_nozzle(
+    equilibrium: EquilibriumResult,
+    database: SpeciesDatabase,
+    area_ratio: float,
+    nozzle_flow: str = "frozen",
+) -> FrozenNozzle | ShiftingNozzle:
+    """Ideal expansion of a chamber state to an area ratio, frozen or in shifting equilibrium."""
+    if nozzle_flow == "shifting":
+        return shifting_nozzle(equilibrium, database, area_ratio)
+    if nozzle_flow == "frozen":
+        return frozen_nozzle(equilibrium, database, area_ratio)
+    raise ValueError(f"The nozzle flow must be one of: {', '.join(NOZZLE_FLOWS)}")
 
 
 @dataclass(frozen=True)
@@ -52,8 +70,11 @@ class EngineInputs:
     nozzle_half_angle_deg: float = 15.0
     fuel_temperature: float | None = None  # K, gas reactants only (default 298.15)
     oxidizer_temperature: float | None = None  # K, gas reactants only (default 298.15)
+    nozzle_flow: str = "frozen"  # or "shifting": chemical equilibrium down the nozzle
 
     def __post_init__(self) -> None:
+        if self.nozzle_flow not in NOZZLE_FLOWS:
+            raise ValueError(f"The nozzle flow must be one of: {', '.join(NOZZLE_FLOWS)}")
         if self.of_ratio <= 0.0:
             raise ValueError("O/F ratio must be positive")
         if self.chamber_pressure <= 0.0:
@@ -75,7 +96,8 @@ class EngineResult:
     vacuum: PerformanceResult
     operating: PerformanceResult
     sea_level: PerformanceResult | None  # None if the nozzle cannot run choked at 1 atm
-    nozzle: FrozenNozzle | None = None  # ideal frozen expansion behind the three results
+    # Ideal expansion behind the three results
+    nozzle: FrozenNozzle | ShiftingNozzle | None = None
     composition: dict[str, float] = field(default_factory=dict)  # mole fractions >= 1e-6
 
     @property
@@ -89,6 +111,13 @@ class EngineResult:
     @property
     def molecular_weight(self) -> float:
         return self.equilibrium.mean_molecular_weight
+
+    @property
+    def exit_composition(self) -> dict[str, float]:
+        """Mole fractions at the nozzle exit: the chamber's when frozen, shifted otherwise."""
+        if isinstance(self.nozzle, ShiftingNozzle):
+            return dict(self.nozzle.exit_mole_fractions)
+        return dict(self.composition)
 
     @property
     def effective_exit_area(self) -> float | None:
@@ -127,6 +156,7 @@ class EngineResult:
                 "molecular_weight": self.molecular_weight,
                 "composition": dict(self.composition),
             },
+            "exit_composition": self.exit_composition,
             "vacuum": performance(self.vacuum),
             "sea_level": performance(self.sea_level),
             "operating": performance(self.operating),
@@ -140,7 +170,9 @@ def _plain(value: Any) -> Any:
         return value
 
 
-def _performance(inputs: EngineInputs, nozzle: FrozenNozzle, ambient: float) -> PerformanceResult:
+def _performance(
+    inputs: EngineInputs, nozzle: FrozenNozzle | ShiftingNozzle, ambient: float
+) -> PerformanceResult:
     if ambient > nozzle.throat.pressure:
         raise ValueError("Ambient pressure is too high for choked nozzle flow")
     divergence = 0.5 * (1.0 + np.cos(np.radians(inputs.nozzle_half_angle_deg)))
@@ -232,7 +264,7 @@ def analyze_engine(inputs: EngineInputs, database: SpeciesDatabase | None = None
             f"at O/F {inputs.of_ratio:g} and {inputs.chamber_pressure / 1e5:g} bar"
         )
 
-    nozzle = frozen_nozzle(equilibrium, database, inputs.expansion_ratio)
+    nozzle = expand_nozzle(equilibrium, database, inputs.expansion_ratio, inputs.nozzle_flow)
     vacuum = _performance(inputs, nozzle, 0.0)
     operating = _performance(inputs, nozzle, inputs.ambient_pressure)
     try:

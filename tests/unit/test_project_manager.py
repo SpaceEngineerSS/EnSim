@@ -292,3 +292,19 @@ def test_drag_settings_reach_the_rocket_and_bad_ones_are_refused(tmp_path):
         path.write_text(json.dumps(raw), encoding="utf-8")
         with pytest.raises(ProjectFileError, match=message):
             ProjectManager().load(path)
+
+
+def test_the_nozzle_flow_is_saved_and_checked(tmp_path):
+    manager = ProjectManager()
+    manager.new_project()
+    assert manager.data.engine.nozzle_flow == "frozen"
+    manager.data.engine.nozzle_flow = "shifting"
+    path = manager.save(tmp_path / "eq")
+    assert ProjectManager().load(path).engine.nozzle_flow == "shifting"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["engine"]["nozzle_flow"] = "kinetic"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(
+        ProjectFileError, match="engine.nozzle_flow must be one of frozen, shifting"
+    ):
+        ProjectManager().load(path)

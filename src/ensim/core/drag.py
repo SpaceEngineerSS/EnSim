@@ -25,7 +25,7 @@ import numpy as np
 from numba import njit
 
 from ensim.core.mission import atmosphere_properties
-from ensim.core.rocket import NoseShape, Rocket
+from ensim.core.rocket import FIN_PROFILES, NoseShape, Rocket
 
 MACH_STEP = 0.02
 MACH_MAX = 5.0
@@ -35,9 +35,6 @@ _GAMMA = 1.4
 # numpy 2 renamed trapz to trapezoid
 _trapezoid = getattr(np, "trapezoid", None) or np.trapz
 _HEADER = 3  # friction area ratio, length, relative roughness
-
-DRAG_MODELS = ("constant", "geometry")
-FIN_PROFILES = ("rounded", "square", "airfoil")
 
 # Roughness heights of common finishes, m (Hoerner, Fluid-Dynamic Drag, p. 5-3)
 SURFACE_FINISHES = {

@@ -17,10 +17,11 @@ the model is.
 ## Engine against NASA CEA
 
 The reference is NASA's own `cea` 3.3.2 Python package, run by
-`scripts/generate_cea_references.py` on the same problem EnSim solves: reactants
-in their storage state, adiabatic equilibrium in the chamber, composition frozen
-from there to the exit. The divergence loss is switched off for the comparison
-because CEA has none.
+`scripts/generate_cea_references.py` on the same problems EnSim solves:
+reactants in their storage state, adiabatic equilibrium in the chamber, and
+then either the composition frozen from there to the exit or shifting
+equilibrium down the nozzle. The divergence loss is switched off for the
+comparison because CEA has none.
 
 <figure class="figure-svg">
 --8<-- "docs/assets/figures/cea_deviation.svg"
@@ -38,6 +39,29 @@ because CEA has none.
 The test tolerances are 0.05 % on chamber temperature and 0.1 % on c\* and Isp. The RP-1 case is the loosest because CEA's
 kerosene is a different mixture of the same formula, which shows as a 0.1 %
 difference in molar mass.
+
+The same cases in shifting equilibrium, against CEA's equilibrium rocket
+problem:
+
+| Case | Isp vac, s (CEA) | Isp | c\* | Exit T, K (CEA) | Exit T | Over frozen |
+|---|---|---|---|---|---|---|
+| LH2/LOX | 451.67 | −0.002 % | +0.005 % | 1441.0 | −0.061 % | +4.9 % |
+| LCH4/LOX | 366.63 | +0.000 % | −0.003 % | 1860.0 | +0.012 % | +6.8 % |
+| RP-1/LOX | 348.72 | −0.031 % | −0.049 % | 1958.0 | +0.189 % | +6.7 % |
+| N2H4/NTO | 347.36 | +0.000 % | +0.001 % | 998.1 | −0.008 % | +6.0 % |
+| MMH/NTO | 349.23 | +0.001 % | −0.001 % | 996.4 | −0.015 % | +8.2 % |
+
+The tests hold Isp, c\* and the throat state to 0.1 % and the exit state to
+0.4 %; the exit is looser because it follows the area ratio, which CEA meets
+to about one part in $10^5$, and because of the RP-1 molar mass. The solver's
+own checks are that entropy and total enthalpy are conserved along the
+expansion, that the composition is a minimum of the Gibbs energy, and that the
+throat is sonic for the equilibrium speed of sound. A sweep of 1512
+combinations of the built-in propellants, mixture ratios from 0.6 to 8,
+chamber pressures from 5 to 200 bar and area ratios from 3 to 150 ran without
+a state that failed to converge, with the shifting Isp never below the frozen
+one. Ninety of them expand below 200 K, the lower end of the thermodynamic
+data, and are refused with a message instead of being extrapolated.
 
 Two gas-phase cases check the equilibrium solver alone, with reactants at
 298.15 K:

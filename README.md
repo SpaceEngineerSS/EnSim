@@ -62,7 +62,7 @@ the [library guide](https://spaceengineerss.github.io/EnSim/library/python/).
 | | |
 |---|---|
 | Chamber | Gibbs minimisation over the NASA Glenn species set, propellants in their storage state |
-| Nozzle | Frozen isentrope with temperature-dependent heat capacity, divergence and efficiency losses, off-design back pressure |
+| Nozzle | Frozen or shifting-equilibrium expansion with temperature-dependent heat capacity, divergence and efficiency losses, off-design back pressure |
 | Chamber contour | Cylinder from L\*, conical convergence, 80 % bell; CSV and STL export |
 | Cooling | Bartz gas side, Gnielinski coolant side, wall temperature and pressure drop along the contour |
 | Acoustics | Longitudinal, tangential and radial chamber modes; chug estimate |

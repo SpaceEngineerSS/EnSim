@@ -1,9 +1,25 @@
 # Nozzle expansion
 
-The gas leaves the chamber with the composition it reached there and keeps it
-to the exit plane. This is CEA's *frozen* rocket problem. It is one percent or
-two pessimistic for hot, dissociated mixtures, where real recombination in the
-nozzle returns some energy, and close to exact for cooler ones.
+The engine offers two models of what the gas does chemically on its way down
+the nozzle, and they bound the truth.
+
+**Frozen.** The gas keeps the composition it reached in the chamber. The
+energy held in dissociated species stays there. This is CEA's *frozen* rocket
+problem and the lower bound.
+
+**Shifting equilibrium.** The gas stays in chemical equilibrium at every
+station. Atoms and radicals recombine as it cools and return their heat to
+the flow. This is CEA's *equilibrium* problem and the upper bound; see
+[shifting equilibrium](#shifting-equilibrium).
+
+For a cool, undissociated mixture the two agree. For the hot mixtures of
+high-performance engines the shifting value is five to eight per cent higher.
+Reactions are fast at high pressure and in large nozzles, so a big
+high-pressure engine runs close to the shifting value, while a small
+low-pressure thruster falls further towards the frozen one. Neither model
+includes reaction rates, so neither says where between them an engine sits.
+
+The frozen model is the default and is described first.
 
 <figure class="figure-svg">
 --8<-- "docs/assets/figures/nozzle.svg"
@@ -59,6 +75,49 @@ LCH4/LOX at O/F 3.4, 100 bar and area ratio 35:
 The gas cools from 3598 K to 1210 K in that nozzle and its $c_p$ falls with it;
 a constant $\gamma$ misses that.
 
+## Shifting equilibrium
+
+With `nozzle_flow="shifting"` (*Expansion: Shifting* on the Engine page) every
+station is an equilibrium state of the same atoms at the chamber entropy:
+
+$$
+s\big(T,p,\mathbf n_\text{eq}(T,p)\big)=s_c,\qquad
+u=\sqrt{2\,\frac{H_c-H(T,\mathbf n_\text{eq})}{m}},\qquad
+\rho=\frac{p\,m}{N R T},
+$$
+
+for a mass $m$ of gas holding $N$ moles. The composition at each $(T,p)$
+comes from element potentials. At equilibrium the chemical potential of
+species $j$ is a sum over its atoms, $\mu_j/RT=\sum_i\lambda_i a_{ij}$, so
+
+$$
+n_j=N\exp\Big(\sum_i\lambda_i a_{ij}-\frac{g_j^\circ}{RT}-\ln\frac{p}{p^\circ}\Big),
+$$
+
+and the unknowns are one multiplier $\lambda_i$ per element and $N$, found by
+Newton's method on the element balances $\sum_j a_{ij}n_j=b_i$ and
+$\sum_j n_j=N$. Each state starts from the nearest one already solved. The
+temperature at a given pressure then follows from the entropy condition by
+root finding.
+
+The throat is where $\rho u$ peaks, as before, and the exit is the pressure
+at which $(\rho u)_t/(\rho u)_e$ equals the area ratio. The Mach number uses
+the equilibrium speed of sound, $a^2=(\partial p/\partial\rho)_s$ along this
+isentrope, for which the throat comes out at Mach 1 to within $10^{-4}$.
+
+For the same LCH4/LOX engine:
+
+| | Isp vacuum | Exit temperature | Exit molar mass |
+|---|---|---|---|
+| EnSim, frozen | 343.25 s | 1210 K | 21.77 g/mol |
+| EnSim, shifting | 366.63 s | 1860 K | 23.52 g/mol |
+| NASA CEA 3.3.2, equilibrium | 366.63 s | 1860 K | 23.52 g/mol |
+
+Only gases are considered, as in the chamber. A very fuel-rich hydrocarbon
+exit would form soot at equilibrium, and a very cold one would condense water;
+neither is modelled. An exit colder than 200 K, the lower limit of the
+thermodynamic data, is refused.
+
 ## Losses
 
 Three corrections are applied, in this order:
@@ -110,7 +169,10 @@ the reported coordinate is a half-height and $A_e/A_t=y_e/y_t$.
 
 ## Sources
 
-- Gordon and McBride, NASA RP-1311 Part I (1994), section 6.
+- Gordon and McBride, NASA RP-1311 Part I (1994), sections 2 and 6.
+- W. C. Reynolds, *The Element Potential Method for Chemical Equilibrium
+  Analysis: Implementation in the Interactive Program STANJAN*, Stanford
+  University, 1986.
 - G. V. R. Rao, "Approximation of Optimum Thrust Nozzle Contour",
   *ARS Journal* 30(6), 1960.
 - D. K. Huzel and D. H. Huang, *Modern Engineering for Design of

@@ -482,7 +482,7 @@ def propagate_engine_uncertainty(
         isp_p99=float(np.percentile(isp, 99)),
         reliability=reliability,
         threshold=thrust_threshold,
-        model="equilibrium_frozen_nozzle_response_surface",
+        model=f"equilibrium_{inputs.nozzle_flow}_nozzle_response_surface",
         nominal_thrust=nominal.thrust,
         nominal_isp=nominal.isp,
         surface_error=surface_error,

@@ -28,8 +28,14 @@ A converged answer is not a safe design.
 ## Nozzle
 
 - One-dimensional, steady, adiabatic and attached flow.
-- Frozen composition. For hot hydrogen-rich mixtures shifting equilibrium gives
-  1–2 % more Isp; EnSim does not add it.
+- The composition is either frozen at the chamber or in shifting equilibrium,
+  the lower and the upper bound. For hot mixtures they differ by five to
+  eight per cent of Isp. There are no reaction rates, so the model does not
+  say where between the two an engine lies; large high-pressure engines run
+  close to the shifting value.
+- Shifting equilibrium considers gases only: no soot from a very fuel-rich
+  hydrocarbon and no condensed water at a very cold exit, and it stops at an
+  exit temperature of 200 K.
 - Losses are the conical divergence factor and the two efficiencies. Boundary
   layer, two-phase flow, erosion and kinetic losses are not computed.
 - No flow separation model. An over-expanded nozzle is reported with

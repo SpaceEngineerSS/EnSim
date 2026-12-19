@@ -23,6 +23,20 @@ def test_engine_text_and_json(capsys):
     assert data["chamber"]["temperature"] > 3000.0
 
 
+def test_engine_command_offers_shifting_equilibrium(capsys):
+    args = ["engine", "--fuel", "LH2", "--of", "6", "--pc", "70", "--eps", "40", "--json"]
+    assert main(args) == 0
+    frozen = json.loads(capsys.readouterr().out)
+    assert main([*args, "--nozzle", "shifting"]) == 0
+    shifting = json.loads(capsys.readouterr().out)
+    assert shifting["inputs"]["nozzle_flow"] == "shifting"
+    assert shifting["vacuum"]["isp"] > 1.03 * frozen["vacuum"]["isp"]
+    assert frozen["exit_composition"] == frozen["chamber"]["composition"]
+    assert shifting["exit_composition"]["H2O"] > shifting["chamber"]["composition"]["H2O"]
+    assert main([*args[:-1], "--nozzle", "shifting"]) == 0
+    assert "Nozzle, shifting equilibrium" in capsys.readouterr().out
+
+
 def test_run_project_with_flight_writes_json(tmp_path):
     target = tmp_path / "out.json"
     assert (

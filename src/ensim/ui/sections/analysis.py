@@ -863,7 +863,10 @@ class CompareView(QWidget):
         for s in self._pins:
             i = s["inputs"]
             rows.append([
-                s["label"], f"{i['fuel']}/{i['oxidizer']}", float(i["of_ratio"]),
+                s["label"],
+                f"{i['fuel']}/{i['oxidizer']}"
+                + (", shifting" if i.get("nozzle_flow") == "shifting" else ""),
+                float(i["of_ratio"]),
                 UNITS.show(i["chamber_pressure"], Quantity.PRESSURE), float(i["expansion_ratio"]),
                 UNITS.show(s["chamber_temperature"], Quantity.TEMPERATURE),
                 UNITS.show(s["c_star"], Quantity.VELOCITY), s["isp_vacuum"],

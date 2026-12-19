@@ -24,6 +24,7 @@ to start until it has been run again; the Flight page runs it for you.
 | Contraction ratio, L* | Chamber geometry: chamber-to-throat area and characteristic length (chamber volume over throat area). They shape the contour, the cooling analysis and the acoustic modes. |
 | Area ratio | Nozzle exit-to-throat area, ε. |
 | Ambient pressure | Back pressure for the *Operating* column. Vacuum and sea level are always shown as well. |
+| Expansion | *Frozen* keeps the chamber composition down the nozzle, the lower bound of performance. *Shifting* keeps the gas in chemical equilibrium, the upper bound, and takes a little longer. See [nozzle expansion](../theory/nozzle.md). |
 | Divergence half-angle | Momentum thrust is multiplied by (1 + cos α) / 2. Set 0 for an ideal contoured nozzle. |
 | c* and Cf efficiency | Multipliers on the ideal characteristic velocity and thrust coefficient. Typical values are 0.95-0.99. |
 

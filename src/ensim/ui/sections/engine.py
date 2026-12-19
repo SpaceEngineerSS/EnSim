@@ -104,6 +104,24 @@ class EngineSection(Section):
             NumberField(0.0, 0.0, 2e5, Quantity.PRESSURE, decimals=3, step=1e4),
             "Back pressure for the 'operating' column; vacuum and sea level are always shown",
         )
+        self.nozzle_flow = form.add(
+            "Expansion",
+            Choice(
+                [
+                    (
+                        "Frozen",
+                        "frozen",
+                        "The chamber composition is kept down the nozzle: the lower bound",
+                    ),
+                    (
+                        "Shifting",
+                        "shifting",
+                        "Chemical equilibrium at every station: the upper bound",
+                    ),
+                ]
+            ),
+            "How the gas composition behaves in the nozzle; a real engine lies between the two",
+        )
         self.alpha = form.add(
             "Divergence half-angle",
             NumberField(15.0, 0.0, 30.0, decimals=1, step=1.0, suffix="deg"),
@@ -119,6 +137,7 @@ class EngineSection(Section):
         self._fields = [
             self.fuel, self.oxidizer, self.of_ratio, self.pc, self.throat, self.contraction,
             self.l_star, self.eps, self.pa, self.alpha, self.eta_cstar, self.eta_cf,
+            self.nozzle_flow,
         ]  # fmt: skip
         connect_all(self._fields, self._store)
 
@@ -211,6 +230,7 @@ class EngineSection(Section):
             self.eps.set_value_si(e.expansion_ratio)
             self.pa.set_value_si(e.ambient_pressure_bar * 1e5)
             self.alpha.set_value_si(e.alpha_deg)
+            self.nozzle_flow.set_value(e.nozzle_flow)
             self.eta_cstar.set_value_si(e.eta_cstar)
             self.eta_cf.set_value_si(e.eta_cf)
         finally:
@@ -278,6 +298,7 @@ class EngineSection(Section):
             expansion_ratio=self.eps.value_si(),
             ambient_pressure_bar=self.pa.value_si() / 1e5,
             alpha_deg=self.alpha.value_si(),
+            nozzle_flow=self.nozzle_flow.value(),
             eta_cstar=self.eta_cstar.value_si(),
             eta_cf=self.eta_cf.value_si(),
         )
@@ -381,7 +402,12 @@ class EngineSection(Section):
         else:
             self.regime.setObjectName("Hint")
             self.regime.setText(
-                "Composition frozen at the chamber; Isp includes the c*, Cf and divergence factors."
+                (
+                    "Shifting equilibrium down the nozzle, the upper bound; "
+                    if result.inputs.nozzle_flow == "shifting"
+                    else "Composition frozen at the chamber, the lower bound; "
+                )
+                + "Isp includes the c*, Cf and divergence factors."
             )
         self.regime.style().polish(self.regime)
         run = self.workspace.run
@@ -481,7 +507,8 @@ class EngineSection(Section):
         axes[2].set_xlabel(f"Axial position from throat  [{unit}]")
         for ax in axes:
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
-        axes[0].set_title("Frozen expansion")
+        shifting = self.workspace.result.inputs.nozzle_flow == "shifting"
+        axes[0].set_title("Shifting-equilibrium expansion" if shifting else "Frozen expansion")
 
     def _contour_data(self) -> dict[str, np.ndarray]:
         run = self.workspace.run
@@ -506,8 +533,14 @@ class EngineSection(Section):
         ax.grid(False)
 
     def _composition_data(self) -> dict[str, np.ndarray]:
-        comp = self.workspace.result.composition
-        return {"species": np.array(list(comp)), "mole_fraction": np.array(list(comp.values()))}
+        result = self.workspace.result
+        comp = result.composition
+        leaving = result.exit_composition
+        return {
+            "species": np.array(list(comp)),
+            "mole_fraction": np.array(list(comp.values())),
+            "mole_fraction_exit": np.array([leaving.get(name, 0.0) for name in comp]),
+        }
 
     def _render_composition(self, figure) -> None:
         p = theme.current()
@@ -531,6 +564,23 @@ class EngineSection(Section):
                 family=theme.MONO,
             )
         ax.set_title("Equilibrium composition, species above 1e-4")
+        result = self.workspace.result
+        if result.inputs.nozzle_flow == "shifting":
+            # Where each species ends up after recombining down the nozzle
+            leaving = result.exit_composition
+            low = ax.get_xlim()[0]
+            shown = [(i, leaving.get(name, 0.0)) for i, name in enumerate(names)]
+            ax.plot(
+                [max(value, low) for _, value in shown],
+                [i for i, _ in shown],
+                linestyle="none",
+                marker="D",
+                markersize=5,
+                markerfacecolor=p.bg,
+                markeredgecolor=p.text,
+                label="at the nozzle exit",
+            )
+            ax.legend(loc="lower right")
 
     def _altitude_table(self):
         from ensim.core.mission import atmosphere_properties

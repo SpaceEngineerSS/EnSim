@@ -27,7 +27,7 @@ class EngineRun:
 
     result: EngineResult
     contour: ChamberContour
-    profile: dict[str, np.ndarray]  # frozen-flow state at every contour station
+    profile: dict[str, np.ndarray]  # flow state at every contour station
     elapsed: float  # s
 
 
@@ -38,6 +38,7 @@ def compute_engine(
     from ensim.core.engine import analyze_engine
     from ensim.core.frozen_flow import frozen_profile
     from ensim.core.geometry import chamber_contour
+    from ensim.core.shifting_flow import shifting_profile
     from ensim.utils.nasa_parser import load_default_database
 
     start = time.perf_counter()
@@ -51,7 +52,8 @@ def compute_engine(
         characteristic_length=characteristic_length,
         n_points=80,
     )
-    profile = frozen_profile(
+    profile_of = shifting_profile if inputs.nozzle_flow == "shifting" else frozen_profile
+    profile = profile_of(
         result.equilibrium, load_default_database(), contour.area_ratio, contour.supersonic
     )
     return EngineRun(result, contour, profile, time.perf_counter() - start)
@@ -215,6 +217,7 @@ class Workspace(QObject):
             eta_cstar=e.eta_cstar,
             eta_cf=e.eta_cf,
             nozzle_half_angle_deg=e.alpha_deg,
+            nozzle_flow=e.nozzle_flow,
         )
 
     def _engine_key(self) -> tuple:

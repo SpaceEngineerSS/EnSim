@@ -4,6 +4,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Physics
+
+- Shifting-equilibrium nozzle. The engine can now keep the gas in chemical
+  equilibrium while it expands, the upper bound of performance, next to the
+  frozen expansion that is the lower one. For the reference cases it is 5 to
+  8 % higher in Isp and agrees with NASA CEA's equilibrium rocket problem to
+  0.03 % or better. Choose *Expansion: Shifting* on the Engine page,
+  `nozzle_flow="shifting"` in `EngineInputs`, or `ensim engine --nozzle
+  shifting`. The default stays frozen, so existing results do not change.
+  The Composition view marks where each species ends up at the exit, and
+  results carry `exit_composition`.
+
+### Documentation
+
+- The nozzle pages said the frozen expansion is one or two per cent below the
+  real value. That understated it: frozen from the chamber is the lower
+  bound, five to eight per cent under shifting equilibrium for hot mixtures.
+
 ## [4.1.0] - 2026-12-19
 
 Flight physics and the working tools around a project. Projects and scripts

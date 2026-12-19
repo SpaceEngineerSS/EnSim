@@ -20,7 +20,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
-from ensim.core.drag import DRAG_MODELS, FIN_PROFILES
 from ensim.core.propellants import (
     BUILTIN,
     LEGACY_NAMES,
@@ -30,7 +29,18 @@ from ensim.core.propellants import (
     register_propellant,
 )
 from ensim.core.recovery import DeployTrigger, Parachute
-from ensim.core.rocket import BodyTube, EngineMount, Fin, FinSet, NoseCone, NoseShape, Rocket
+from ensim.core.rocket import (
+    DRAG_MODELS,
+    FIN_PROFILES,
+    BodyTube,
+    EngineMount,
+    Fin,
+    FinSet,
+    NoseCone,
+    NoseShape,
+    Rocket,
+)
+from ensim.core.types import NOZZLE_FLOWS
 from ensim.core.wind import WindProfile
 
 logger = logging.getLogger(__name__)
@@ -57,6 +67,7 @@ class EngineData:
     eta_cstar: float = 0.97
     eta_cf: float = 0.98
     alpha_deg: float = 15.0
+    nozzle_flow: str = "frozen"  # or "shifting": equilibrium down the nozzle
     contraction_ratio: float = 4.0  # chamber to throat area
     characteristic_length: float = 1.0  # L*, m
 
@@ -434,11 +445,15 @@ class ProjectManager:
                 f"rocket.nose_shape must be one of {choices}; the file has "
                 f"'{data.rocket.nose_shape}'"
             ) from None
-        for key, allowed in (("drag_model", DRAG_MODELS), ("fin_profile", FIN_PROFILES)):
-            value = getattr(data.rocket, key)
+        for section, key, allowed in (
+            ("engine", "nozzle_flow", NOZZLE_FLOWS),
+            ("rocket", "drag_model", DRAG_MODELS),
+            ("rocket", "fin_profile", FIN_PROFILES),
+        ):
+            value = getattr(getattr(data, section), key)
             if value not in allowed:
                 raise ProjectFileError(
-                    f"rocket.{key} must be one of {', '.join(allowed)}; the file has '{value}'"
+                    f"{section}.{key} must be one of {', '.join(allowed)}; the file has '{value}'"
                 )
 
         if _major_version(data.version) < 4:

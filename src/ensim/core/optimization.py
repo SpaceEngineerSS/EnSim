@@ -532,8 +532,8 @@ def optimize_expansion_ratio(
     """Area ratio that maximises a weighted thrust coefficient of an engine.
 
     Uses the model of :func:`ensim.core.engine.analyze_engine`: the chamber
-    equilibrium of ``inputs`` is solved once and the frozen nozzle is expanded
-    to each trial area ratio, with the divergence loss and ``eta_cf`` applied.
+    equilibrium of ``inputs`` is solved once and the nozzle, frozen or
+    shifting as ``inputs`` says, is expanded to each trial area ratio, with the divergence loss and ``eta_cf`` applied.
     The objective is ``weight_vacuum * Cf(0) + (1 - weight_vacuum) *
     Cf(low_ambient_pressure)``.
 
@@ -553,8 +553,7 @@ def optimize_expansion_ratio(
     """
     from dataclasses import replace
 
-    from ensim.core.engine import _performance, analyze_engine
-    from ensim.core.frozen_flow import frozen_nozzle
+    from ensim.core.engine import _performance, analyze_engine, expand_nozzle
 
     if low_ambient_pressure < 0.0:
         raise ValueError("Ambient pressure cannot be negative")
@@ -573,7 +572,7 @@ def optimize_expansion_ratio(
 
     def evaluate(area_ratio: float):
         point = replace(inputs, expansion_ratio=float(area_ratio), ambient_pressure=0.0)
-        nozzle = frozen_nozzle(equilibrium, database, float(area_ratio))
+        nozzle = expand_nozzle(equilibrium, database, float(area_ratio), inputs.nozzle_flow)
         vacuum = _performance(point, nozzle, 0.0)
         ambient = _performance(point, nozzle, low_ambient_pressure)
         return vacuum, ambient

@@ -49,6 +49,22 @@ The result carries three operating points, `vacuum`, `sea_level` (or `None`
 when the nozzle cannot run choked at one atmosphere) and `operating` at
 `inputs.ambient_pressure`. `engine.to_dict()` gives plain JSON.
 
+The nozzle keeps the chamber composition unless told otherwise. With
+`nozzle_flow="shifting"` the gas stays in chemical equilibrium while it
+expands, which is the upper bound of performance where frozen is the lower:
+
+```python
+from dataclasses import replace
+
+inputs = EngineInputs("LH2", "LOX", 6.0, 70e5, 40.0)
+frozen = analyze_engine(inputs)
+shifting = analyze_engine(replace(inputs, nozzle_flow="shifting"))
+frozen.vacuum.isp, shifting.vacuum.isp                 # 423.5 s, 444.3 s
+frozen.nozzle.exit.temperature                         # 1082 K
+shifting.nozzle.exit.temperature                       # 1440 K, kept up by recombination
+frozen.composition["H"], shifting.exit_composition["H"]   # 0.034 in the chamber, 1e-5 at the exit
+```
+
 ### Other back pressures
 
 ```python
@@ -207,7 +223,9 @@ convert(3000.0, Quantity.PRESSURE, "psi", "bar")
 
 - `ensim.core.chemistry.CombustionProblem` for chamber equilibrium alone, with
   any reactant set, including your own formula and enthalpy;
-- `ensim.core.frozen_flow.frozen_nozzle` and `frozen_profile` for the nozzle;
+- `ensim.core.frozen_flow.frozen_nozzle` and `frozen_profile` for the nozzle,
+  and `ensim.core.shifting_flow.shifting_nozzle` and `shifting_profile` for
+  the same in shifting equilibrium;
 - `ensim.core.geometry.chamber_contour` for the wall;
 - `ensim.core.cooling.analyze_cooling_system`, `ensim.core.instability`,
   `ensim.core.optimization` and `ensim.core.engine_uq` for the other studies.

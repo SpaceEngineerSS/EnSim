@@ -556,3 +556,41 @@ def test_a_propellant_of_ones_own_on_the_engine_page(example, qapp, tmp_path, mo
         assert propellants.PROPELLANTS["IPA"].molar_enthalpy == pytest.approx(-250e3)
     finally:
         propellants.PROPELLANTS.pop("IPA", None)
+
+
+def test_shifting_equilibrium_is_chosen_on_the_engine_page(example, qapp, tmp_path):
+    win = example
+    win.show_section(0)
+    win.run_current()
+    qapp.processEvents()
+    engine = win.sections[0]
+    frozen = win.workspace.result
+    assert engine.nozzle_flow.value() == "frozen"
+    assert "frozen at the chamber" in engine.regime.text()
+    frozen_exit_temperature = win.workspace.run.profile["temperature"][-1]
+
+    engine.nozzle_flow.set_value("shifting")
+    assert win.workspace.data.engine.nozzle_flow == "shifting"
+    assert not win.workspace.engine_is_current()
+    win.run_current()
+    qapp.processEvents()
+    shifting = win.workspace.result
+    assert shifting.inputs.nozzle_flow == "shifting"
+    assert 1.02 < shifting.vacuum.isp / frozen.vacuum.isp < 1.10
+    assert "Shifting equilibrium" in engine.regime.text()
+    # The wall profile is the equilibrium one: hotter at the exit, same chamber
+    profile = win.workspace.run.profile
+    assert profile["temperature"][-1] > frozen_exit_temperature + 50.0
+    assert profile["pressure"][0] == pytest.approx(shifting.inputs.chamber_pressure, rel=0.02)
+    data = engine._composition_data()
+    radicals = [i for i, name in enumerate(data["species"]) if name in ("H", "OH", "O")]
+    assert all(data["mole_fraction_exit"][i] < data["mole_fraction"][i] for i in radicals)
+    figure = engine.composition_plot.render_image("svg")
+    assert b"at the nozzle exit" in figure
+
+    # Saved with the project and offered by the command line
+    path = win.workspace.project.save(tmp_path / "shifting")
+    assert json.loads(path.read_text(encoding="utf-8"))["engine"]["nozzle_flow"] == "shifting"
+    assert win.open_path(path, confirm=False)
+    qapp.processEvents()
+    assert engine.nozzle_flow.value() == "shifting"
