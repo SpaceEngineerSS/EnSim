@@ -356,7 +356,7 @@ def propagate_engine_uncertainty(
     seed: int | None = None,
     progress: Callable[[float, str], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
-    database=None,
+    database: dict | None = None,
 ) -> EngineUQResult:
     """Monte Carlo on the full engine model around ``inputs``.
 
