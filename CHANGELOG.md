@@ -17,7 +17,16 @@ unchanged; some results move slightly, as listed.
   `eta_cf * exit area`. Sea-level thrust in a flight was 0.5 % (kerolox
   example) to 1.8 % (hydrogen example) below the Engine page. Both now use
   `EngineResult.effective_exit_area`; the apogee of the documentation's
-  sounding-rocket example rises from 6112 m to 6145 m.
+  sounding-rocket example rises from 6112 m to 6145 m (6146 m with the
+  burnout correction below).
+- **Burnout in fixed-step flights.** The last stage of the last powered
+  Runge-Kutta step was evaluated at the burnout instant, saw a dead engine,
+  and dropped a sixth of that step's impulse and propellant. With a 0.02 s
+  step and a 1.5 kN engine on a 9 kg rocket that was 0.4 m/s of burnout
+  speed. The integrator now switches the engine off between steps; the
+  propellant burned is exact and fixed and adaptive steps agree to 1 mm/s.
+  Long, gentle burns barely notice (the kerolox example gains 0.5 m of
+  apogee); short, hard ones gain about a tenth of a percent of burnout speed.
 - **Site altitude.** With the flat-Earth model the pad was always at sea
   level, whatever *Site altitude* said. Air density, ambient pressure and
   gravity now start from the site in both Earth models.

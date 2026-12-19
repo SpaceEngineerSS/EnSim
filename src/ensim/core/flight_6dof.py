@@ -475,7 +475,8 @@ _P_CP_FINS = 20  # m from nose
 _P_FIN_DELTA = 21  # rad, fin incidence error in the body x-z plane
 _P_EXIT_PRESSURE = 22  # Pa, <= 0 when unknown
 _P_REF_DIAMETER = 23  # m
-_P_SIZE = 24
+_P_POWERED = 24  # 1.0 while the engine burns; the integrator switches it between steps
+_P_SIZE = 25
 
 _WIND_REFERENCE_HEIGHT = 10.0  # m, anemometer height for the surface wind
 _WIND_SHEAR_EXPONENT = 1.0 / 7.0  # neutral-stability power law
@@ -572,7 +573,10 @@ def _flight_evaluate(
     inertia = calculate_inertia_principal(mass, p[_P_LENGTH], p[_P_RADIUS])
 
     # Propulsion
-    burning = t < p[_P_BURN_TIME] and y[13] > 0.0
+    # Set by the integrator, which never lets a step straddle burnout. Testing
+    # the time here instead made the last stage of the last powered step see a
+    # dead engine and dropped a sixth of that step's impulse.
+    burning = p[_P_POWERED] > 0.5
     thrust = 0.0
     regime = -1.0
     if burning:
@@ -1003,6 +1007,11 @@ def simulate_flight_6dof(
     y = held_state(0.0, y, 0.0)
 
     t = 0.0
+    # The engine stops at the commanded time or when the tanks run dry
+    burn_end = burn_time
+    if mdot > 0.0:
+        burn_end = min(burn_time, rocket.initial_propellant_mass / mdot)
+    p[_P_POWERED] = 1.0 if burn_end > 0.0 else 0.0
     history = _History(int(min(max_time, 600.0) / output_dt) + 8)
     deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
     history.append(t, y, diag)
@@ -1019,10 +1028,10 @@ def simulate_flight_6dof(
     drogue_deployed = False
     deploy_time: float | None = None
     drogue_time: float | None = None
-    burnout_time = burn_time
+    burnout_time = burn_end
     burnout_alt = 0.0
     burnout_vel = 0.0
-    has_burnout = burn_time <= 0.0 or y[13] <= 0.0
+    has_burnout = burn_end <= 0.0
     ground_impact = False
     cleared_ground = False
     landing: tuple[float, float] | None = None
@@ -1039,6 +1048,11 @@ def simulate_flight_6dof(
         if progress is not None and steps % 200 == 0:
             progress(t / max_time)
 
+        powered = t < burn_end - 1e-12
+        if powered != (p[_P_POWERED] > 0.5):
+            p[_P_POWERED] = 1.0 if powered else 0.0
+            deriv, diag = _flight_evaluate(t, y, p, launch_ecef, launch_c)
+
         # Hold on the pad until thrust exceeds weight along the rail
         if not has_lifted:
             weight_along_rail = diag[_D_MASS] * G0 * np.sin(elevation)
@@ -1048,8 +1062,8 @@ def simulate_flight_6dof(
                 liftoff_time = t
             else:
                 step = min(dt, max_time - t)
-                if t < burn_time < t + step:
-                    step = burn_time - t
+                if t < burn_end < t + step:
+                    step = burn_end - t
                 if diag[_D_THRUST] > 0.0:
                     y[13] = max(0.0, y[13] - mdot * step)
                 t += step
@@ -1058,15 +1072,15 @@ def simulate_flight_6dof(
                 if t >= next_output - 1e-12 or t >= max_time - 1e-12:
                     history.append(t, y, diag)
                     next_output = t + output_dt
-                if burn_time <= t and not has_burnout:
+                if burn_end <= t + 1e-12 and not has_burnout:
                     has_burnout = True
                     burnout_time = t
                 continue
 
         # Step size, landing exactly on burnout
         h_cap = max_time - t
-        if t < burn_time:
-            h_cap = min(h_cap, burn_time - t)
+        if powered:
+            h_cap = min(h_cap, burn_end - t)
         if on_rail:
             # The rail constraint is applied between steps, which is first-order
             # accurate, so steps on the rail are a tenth of the normal step.
@@ -1117,7 +1131,7 @@ def simulate_flight_6dof(
             k_new_state = deriv_new
 
         # Burnout (by time or by propellant exhaustion)
-        if not has_burnout and (t_new >= burn_time - 1e-12 or y_new[13] <= 0.0):
+        if not has_burnout and t_new >= burn_end - 1e-12:
             has_burnout = True
             burnout_time = t_new
             burnout_alt = diag_new[_D_HEIGHT]

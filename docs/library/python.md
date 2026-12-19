@@ -90,9 +90,9 @@ flight = simulate_flight_6dof(
     deploy_at_apogee=False, main_deploy_altitude_m=300,
     max_time=600,
 )
-flight.apogee_altitude, flight.apogee_time   # 6145 m, 36.9 s
+flight.apogee_altitude, flight.apogee_time   # 6146 m, 36.9 s
 flight.max_mach                              # 1.14
-flight.landing_x, flight.landing_y           # -1098 m east, 1166 m north
+flight.landing_x, flight.landing_y           # -1099 m east, 1166 m north
 ```
 
 `effective_exit_area` is the nozzle exit area times the thrust-coefficient

@@ -216,3 +216,43 @@ def test_a_launch_from_the_pole_flies_like_one_next_to_it(latitude):
     at_pole = apogee(latitude)
     assert at_pole > 500.0
     assert at_pole == pytest.approx(apogee(latitude * 89.99 / 90.0), rel=1e-4)
+
+
+def test_fixed_steps_deliver_the_whole_impulse_up_to_burnout():
+    """The last powered step used to lose a sixth of its impulse.
+
+    The burn ends inside a step of the coarse run, far from a multiple of dt.
+    """
+
+    def fly(dt: float):
+        return simulate_flight_6dof(
+            create_default_rocket(),
+            thrust_vac=1500.0,
+            isp_vac=220.0,
+            burn_time=2.013,
+            launch_angle_deg=90.0,
+            dt=dt,
+            output_dt=0.02,
+            max_time=4.0,
+        )
+
+    coarse, fine = fly(0.02), fly(0.0005)
+    assert coarse.burnout_time == pytest.approx(2.013, abs=1e-9)
+    # All the propellant the burn should use is gone, and no more
+    burned = 1500.0 / (220.0 * 9.80665) * 2.013
+    assert coarse.mass[0] - coarse.mass[-1] == pytest.approx(burned, rel=1e-9)
+    # 0.5 m/s before the fix; what remains is ordinary truncation error
+    assert np.max(np.abs(coarse.velocity_z - fine.velocity_z)) < 0.02
+
+
+def test_the_engine_stops_when_the_tanks_run_dry():
+    rocket = create_default_rocket()
+    flow = 1500.0 / (220.0 * 9.80665)
+    dry_at = rocket.initial_propellant_mass / flow
+    flight = simulate_flight_6dof(
+        rocket, thrust_vac=1500.0, isp_vac=220.0, burn_time=2.0 * dry_at, max_time=dry_at + 2.0
+    )
+    assert flight.burnout_time == pytest.approx(dry_at, abs=1e-9)
+    assert flight.mass[-1] == pytest.approx(rocket.dry_mass, rel=1e-9)
+    after = flight.time > dry_at + 0.02
+    assert np.all(flight.thrust[after] == 0.0)

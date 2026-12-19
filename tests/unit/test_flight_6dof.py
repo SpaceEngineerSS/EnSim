@@ -23,7 +23,7 @@ from ensim.core.flight_6dof import (
     rk45_step_rocket,
     simulate_flight_6dof,
 )
-from ensim.core.rocket import Rocket
+from ensim.core.rocket import Rocket, create_default_rocket
 
 
 # Inertia Tensor Tests
@@ -470,11 +470,10 @@ class TestFullSimulation:
         assert result.termination_reason == "maximum_time"
 
     def test_fixed_and_adaptive_state_time_consistency(self):
-        fixed_rocket = Rocket()
-        adaptive_rocket = Rocket()
-        for rocket in (fixed_rocket, adaptive_rocket):
-            rocket.engine.fuel_mass = 1.0
-            rocket.engine.oxidizer_mass = 3.0
+        # A stable vehicle: the bare Rocket() has its CP ahead of its CG and tumbles,
+        # which tests the tumble more than the integrators
+        fixed_rocket = create_default_rocket()
+        adaptive_rocket = create_default_rocket()
 
         common = {
             "thrust_vac": 1500.0,
@@ -486,9 +485,7 @@ class TestFullSimulation:
         }
         fixed = simulate_flight_6dof(fixed_rocket, use_adaptive=False, **common)
         adaptive = simulate_flight_6dof(adaptive_rocket, use_adaptive=True, **common)
-        reference_rocket = Rocket()
-        reference_rocket.engine.fuel_mass = 1.0
-        reference_rocket.engine.oxidizer_mass = 3.0
+        reference_rocket = create_default_rocket()
         reference = simulate_flight_6dof(
             reference_rocket, use_adaptive=False, **{**common, "dt": 0.001}
         )
