@@ -14,6 +14,7 @@ import numpy as np
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 from .. import theme
+from ..i18n import tr
 from .controls import Choice
 
 
@@ -60,14 +61,14 @@ def revolve_to_stl(x: np.ndarray, r: np.ndarray, path: str | Path, segments: int
 
 def viewer_available() -> tuple[bool, str]:
     if os.environ.get("ENSIM_DISABLE_3D", "").lower() in {"1", "true", "yes"}:
-        return False, "3D rendering is disabled (ENSIM_DISABLE_3D)."
+        return False, tr("3D rendering is disabled (ENSIM_DISABLE_3D).")
     if os.environ.get("QT_QPA_PLATFORM", "").lower() in {"offscreen", "minimal"}:
-        return False, "3D rendering needs a display."
+        return False, tr("3D rendering needs a display.")
     try:
         import pyvista  # noqa: F401
         import pyvistaqt  # noqa: F401
     except ImportError:
-        return False, 'The 3D viewer needs PyVista: pip install "ensim[gui]"'
+        return False, tr('The 3D viewer needs PyVista: pip install "ensim[gui]"')
     return True, ""
 
 
@@ -77,7 +78,7 @@ class Nozzle3DDialog(QDialog):
         import pyvista as pv
         from pyvistaqt import QtInteractor
 
-        self.setWindowTitle("Nozzle, 3D")
+        self.setWindowTitle(tr("Nozzle, 3D"))
         self.resize(900, 620)
         self._run = run
         p = theme.current()
@@ -85,9 +86,13 @@ class Nozzle3DDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         bar = QHBoxLayout()
         bar.setContentsMargins(14, 8, 14, 8)
-        bar.addWidget(QLabel("Colour by"))
+        bar.addWidget(QLabel(tr("Colour by")))
         self.field = Choice(
-            [("Mach number", "mach"), ("Temperature", "temperature"), ("Pressure", "pressure")]
+            [
+                (tr("Mach number"), "mach"),
+                (tr("Temperature"), "temperature"),
+                (tr("Pressure"), "pressure"),
+            ]
         )
         bar.addWidget(self.field)
         bar.addStretch()
@@ -124,11 +129,13 @@ class Nozzle3DDialog(QDialog):
 def show_nozzle_3d(parent: QWidget, run) -> None:
     ok, reason = viewer_available()
     if not ok:
-        QMessageBox.information(parent, "3D view", reason)
+        QMessageBox.information(parent, tr("3D view"), reason)
         return
     try:
         dialog = Nozzle3DDialog(parent, run)
     except Exception as error:  # OpenGL problems surface here on old drivers
-        QMessageBox.warning(parent, "3D view", f"The 3D view could not start: {error}")
+        QMessageBox.warning(
+            parent, tr("3D view"), tr("The 3D view could not start: {error}", error=error)
+        )
         return
     dialog.show()

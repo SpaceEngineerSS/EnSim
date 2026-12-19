@@ -8,6 +8,7 @@ import time
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QPlainTextEdit, QPushButton, QVBoxLayout
 
+from ..i18n import tr
 from .base import Section, caption
 
 
@@ -25,7 +26,7 @@ class _Handler(logging.Handler):
 
 
 class LogSection(Section):
-    title = "Log"
+    title = tr("Log")
     icon_name = "log"
 
     def __init__(self, *args, **kwargs):
@@ -40,11 +41,11 @@ class LogSection(Section):
         layout = QVBoxLayout()
         layout.setContentsMargins(18, 12, 18, 12)
         bar = QHBoxLayout()
-        bar.addWidget(caption("Everything this session has done, newest last."))
+        bar.addWidget(caption(tr("Everything this session has done, newest last.")))
         bar.addStretch()
-        save = QPushButton("Save…")
+        save = QPushButton(tr("Save…"))
         save.clicked.connect(self._save)
-        clear = QPushButton("Clear")
+        clear = QPushButton(tr("Clear"))
         clear.clicked.connect(self._clear)
         bar.addWidget(save)
         bar.addWidget(clear)
@@ -68,7 +69,9 @@ class LogSection(Section):
         self.view.clear()
 
     def _save(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Save log", "ensim-log.txt", "Text (*.txt)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("Save log"), "ensim-log.txt", tr("Text (*.txt)")
+        )
         if path:
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write("\n".join(self._lines) + "\n")

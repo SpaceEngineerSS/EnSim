@@ -20,6 +20,8 @@ from PyQt6.QtCore import QLockFile
 
 from ensim.core.project_manager import FILE_EXTENSION, ProjectManager
 
+from .i18n import tr
+
 _NOTE = "recovered_from"  # top-level key added to the project JSON
 
 
@@ -34,7 +36,7 @@ class Orphan:
 
     @property
     def name(self) -> str:
-        return self.original.stem if self.original else "Untitled"
+        return self.original.stem if self.original else tr("Untitled")
 
     def drop(self) -> None:
         with contextlib.suppress(OSError):

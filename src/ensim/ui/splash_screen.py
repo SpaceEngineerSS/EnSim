@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QWidget
 from ensim import __version__
 
 from . import theme
+from .i18n import tr
 from .icons import svg_bytes
 
 WIDTH, HEIGHT = 520, 300
@@ -77,14 +78,16 @@ class EnSimSplashScreen(QWidget):
         painter.drawText(
             QRectF(126, 98, 360, 22),
             Qt.AlignmentFlag.AlignLeft,
-            "Rocket engine and flight simulation",
+            tr("Rocket engine and flight simulation"),
         )
 
         mono = QFont(theme.MONO)
         mono.setPixelSize(11)
         painter.setFont(mono)
         painter.drawText(
-            QRectF(40, HEIGHT - 66, 200, 18), Qt.AlignmentFlag.AlignLeft, f"version {__version__}"
+            QRectF(40, HEIGHT - 66, 200, 18),
+            Qt.AlignmentFlag.AlignLeft,
+            tr("version {version}", version=__version__),
         )
         painter.drawText(
             QRectF(40, HEIGHT - 44, WIDTH - 80, 18), Qt.AlignmentFlag.AlignLeft, message

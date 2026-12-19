@@ -30,6 +30,7 @@ from ensim.core.staging import (
 from ensim.utils.units import Quantity, UnitSystem, to_si
 
 from .. import theme
+from ..i18n import core_text, tr
 from ..units import UNITS, fmt
 from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, connect_all, hint
 from ..widgets.plot import PlotCanvas
@@ -59,7 +60,7 @@ def nose_profile(
 
 
 class VehicleSection(Section):
-    title = "Vehicle"
+    title = tr("Vehicle")
     icon_name = "vehicle"
 
     def build(self) -> None:
@@ -75,117 +76,130 @@ class VehicleSection(Section):
         mass = Quantity.MASS
 
         form = Form()
-        self.name = form.add("Name", QLineEdit())
-        form.heading("Nose")
+        self.name = form.add(tr("Name"), QLineEdit())
+        form.heading(tr("Nose"))
         self.nose_shape = form.add(
-            "Shape",
+            tr("Shape"),
             Choice(
                 [
-                    (s.value.capitalize() if s is not NoseShape.HAACK else "LD-Haack", s)
-                    for s in NoseShape
+                    (tr("Conical"), NoseShape.CONICAL),
+                    (tr("Ogive"), NoseShape.OGIVE),
+                    (tr("Elliptical"), NoseShape.ELLIPTICAL),
+                    (tr("Parabolic"), NoseShape.PARABOLIC),
+                    ("LD-Haack", NoseShape.HAACK),
                 ]
             ),
         )
         self.nose_length = form.add(
-            "Length", NumberField(0.45, 0.05, 5.0, length, decimals=3, step=0.01)
+            tr("Length"), NumberField(0.45, 0.05, 5.0, length, decimals=3, step=0.01)
         )
         self.nose_mass = form.add(
-            "Mass", NumberField(0.7, 0.01, 500.0, mass, decimals=3, step=0.05)
+            tr("Mass"), NumberField(0.7, 0.01, 500.0, mass, decimals=3, step=0.05)
         )
-        form.heading("Body")
+        form.heading(tr("Body"))
         self.body_length = form.add(
-            "Length", NumberField(1.8, 0.1, 30.0, length, decimals=3, step=0.05)
+            tr("Length"), NumberField(1.8, 0.1, 30.0, length, decimals=3, step=0.05)
         )
         self.body_diameter = form.add(
-            "Diameter", NumberField(0.12, 0.02, 5.0, length, decimals=4, step=0.005)
+            tr("Diameter"), NumberField(0.12, 0.02, 5.0, length, decimals=4, step=0.005)
         )
         self.body_mass = form.add(
-            "Mass", NumberField(2.5, 0.05, 5000.0, mass, decimals=3, step=0.1)
+            tr("Mass"), NumberField(2.5, 0.05, 5000.0, mass, decimals=3, step=0.1)
         )
-        form.heading("Drag")
+        form.heading(tr("Drag"))
         self.drag_model = form.add(
-            "Model",
+            tr("Model"),
             Choice(
                 [
-                    ("Constant", "constant", "One coefficient at every speed"),
+                    (tr("Constant"), "constant", tr("One coefficient at every speed")),
                     (
-                        "From geometry",
+                        tr("From geometry"),
                         "geometry",
-                        "Skin friction, nose, fin and base drag against Mach and Reynolds number",
+                        tr(
+                            "Skin friction, nose, fin and base drag against Mach and Reynolds number"
+                        ),
                     ),
                 ]
             ),
         )
         self.cd = form.add(
-            "Axial drag coefficient", NumberField(0.45, 0.05, 2.0, decimals=3, step=0.01)
+            tr("Axial drag coefficient"), NumberField(0.45, 0.05, 2.0, decimals=3, step=0.01)
         )
         self.finish = form.add(
-            "Surface finish",
+            tr("Surface finish"),
             Choice(
                 [
-                    (name, height * 1e6, f"Roughness height {height * 1e6:g} µm")
+                    (
+                        core_text(name),
+                        height * 1e6,
+                        tr("Roughness height {height:g} µm", height=height * 1e6),
+                    )
                     for name, height in SURFACE_FINISHES.items()
                 ]
             ),
-            "Roughness height, which limits how far skin friction falls with Reynolds number",
+            tr("Roughness height, which limits how far skin friction falls with Reynolds number"),
         )
-        form.heading("Fins")
+        form.heading(tr("Fins"))
         self.fin_count = QSpinBox()
         self.fin_count.setRange(3, 8)
-        form.add("Count", self.fin_count)
+        form.add(tr("Count"), self.fin_count)
         self.fin_root = form.add(
-            "Root chord", NumberField(0.26, 0.01, 3.0, length, decimals=3, step=0.01)
+            tr("Root chord"), NumberField(0.26, 0.01, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_tip = form.add(
-            "Tip chord", NumberField(0.10, 0.0, 3.0, length, decimals=3, step=0.01)
+            tr("Tip chord"), NumberField(0.10, 0.0, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_span = form.add(
-            "Span", NumberField(0.16, 0.01, 3.0, length, decimals=3, step=0.01)
+            tr("Span"), NumberField(0.16, 0.01, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_sweep = form.add(
-            "Leading-edge sweep", NumberField(35.0, 0.0, 70.0, decimals=1, step=1.0, suffix="deg")
+            tr("Leading-edge sweep"),
+            NumberField(35.0, 0.0, 70.0, decimals=1, step=1.0, suffix="deg"),
         )
         self.fin_thickness = form.add(
-            "Thickness", NumberField(0.003, 0.0005, 0.2, length, decimals=4, step=0.0005)
+            tr("Thickness"), NumberField(0.003, 0.0005, 0.2, length, decimals=4, step=0.0005)
         )
         self.fin_profile = form.add(
-            "Edges",
+            tr("Edges"),
             Choice(
                 [
-                    ("Rounded", "rounded"),
-                    ("Square", "square"),
-                    ("Airfoil", "airfoil", "Rounded leading edge, tapered trailing edge"),
+                    (tr("Rounded"), "rounded"),
+                    (tr("Square"), "square"),
+                    (tr("Airfoil"), "airfoil", tr("Rounded leading edge, tapered trailing edge")),
                 ]
             ),
-            "Edge shape of the fin section; it sets the fin pressure drag",
+            tr("Edge shape of the fin section; it sets the fin pressure drag"),
         )
         self.fin_mass = form.add(
-            "Mass (all fins)", NumberField(0.6, 0.01, 500.0, mass, decimals=3, step=0.05)
+            tr("Mass (all fins)"), NumberField(0.6, 0.01, 500.0, mass, decimals=3, step=0.05)
         )
-        form.heading("Propulsion")
+        form.heading(tr("Propulsion"))
         self.engine_mass = form.add(
-            "Engine and tanks, dry", NumberField(2.0, 0.01, 50_000.0, mass, decimals=3, step=0.1)
+            tr("Engine and tanks, dry"),
+            NumberField(2.0, 0.01, 50_000.0, mass, decimals=3, step=0.1),
         )
         self.tank_length = form.add(
-            "Tank length", NumberField(0.45, 0.05, 30.0, length, decimals=3, step=0.01)
+            tr("Tank length"), NumberField(0.45, 0.05, 30.0, length, decimals=3, step=0.01)
         )
         self.propellant = form.add(
-            "Propellant",
+            tr("Propellant"),
             NumberField(3.2, 0.01, 500_000.0, mass, decimals=3, step=0.1),
-            "Split into fuel and oxidizer at the engine's O/F",
+            tr("Split into fuel and oxidizer at the engine's O/F"),
         )
-        form.heading("Recovery")
-        self.dual = form.span(QCheckBox("Dual deployment (drogue at apogee)"))
+        form.heading(tr("Recovery"))
+        self.dual = form.span(QCheckBox(tr("Dual deployment (drogue at apogee)")))
         self.drogue_d = form.add(
-            "Drogue diameter", NumberField(0.45, 0.05, 20.0, length, decimals=3, step=0.05)
+            tr("Drogue diameter"), NumberField(0.45, 0.05, 20.0, length, decimals=3, step=0.05)
         )
-        self.drogue_cd = form.add("Drogue Cd", NumberField(1.2, 0.3, 2.5, decimals=2, step=0.05))
+        self.drogue_cd = form.add(
+            tr("Drogue Cd"), NumberField(1.2, 0.3, 2.5, decimals=2, step=0.05)
+        )
         self.main_d = form.add(
-            "Main diameter", NumberField(1.5, 0.1, 60.0, length, decimals=3, step=0.05)
+            tr("Main diameter"), NumberField(1.5, 0.1, 60.0, length, decimals=3, step=0.05)
         )
-        self.main_cd = form.add("Main Cd", NumberField(1.5, 0.3, 2.5, decimals=2, step=0.05))
+        self.main_cd = form.add(tr("Main Cd"), NumberField(1.5, 0.3, 2.5, decimals=2, step=0.05))
         self.main_alt = form.add(
-            "Main deploys at", NumberField(300.0, 30.0, 10_000.0, length, decimals=0, step=50.0)
+            tr("Main deploys at"), NumberField(300.0, 30.0, 10_000.0, length, decimals=0, step=50.0)
         )
 
         self._fields = [
@@ -207,10 +221,10 @@ class VehicleSection(Section):
         self.split(
             form,
             tabs(
-                ("Design", self._design_view()),
-                ("Drag", self._drag_view()),
-                ("Boosters", self.boosters),
-                ("Delta-v", self.stages),
+                (tr("Design"), self._design_view()),
+                (tr("Drag"), self._drag_view()),
+                (tr("Boosters"), self.boosters),
+                (tr("Delta-v"), self.stages),
             ),
         )
         self.workspace.project_loaded.connect(self.load_from_project)
@@ -221,11 +235,11 @@ class VehicleSection(Section):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.m_margin = Metric("Static margin, full", unit="cal", digits=3)
-        self.m_margin_dry = Metric("Static margin, empty", unit="cal", digits=3)
-        self.m_wet = Metric("Liftoff mass", Quantity.MASS)
-        self.m_tw = Metric("Thrust / weight", unit="", digits=3)
-        self.m_burn = Metric("Burn time", unit="s", digits=3)
+        self.m_margin = Metric(tr("Static margin, full"), unit="cal", digits=3)
+        self.m_margin_dry = Metric(tr("Static margin, empty"), unit="cal", digits=3)
+        self.m_wet = Metric(tr("Liftoff mass"), Quantity.MASS)
+        self.m_tw = Metric(tr("Thrust / weight"), unit="", digits=3)
+        self.m_burn = Metric(tr("Burn time"), unit="s", digits=3)
         layout.addWidget(
             metric_row(self.m_margin, self.m_margin_dry, self.m_wet, self.m_tw, self.m_burn)
         )
@@ -240,10 +254,10 @@ class VehicleSection(Section):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.m_cd_low = Metric("Cd at Mach 0.3", unit="", digits=3)
-        self.m_cd_peak = Metric("Cd peak", unit="", digits=3)
-        self.m_cd_peak_mach = Metric("Peak at Mach", unit="", digits=3)
-        self.m_cd_two = Metric("Cd at Mach 2", unit="", digits=3)
+        self.m_cd_low = Metric(tr("Cd at Mach 0.3"), unit="", digits=3)
+        self.m_cd_peak = Metric(tr("Cd peak"), unit="", digits=3)
+        self.m_cd_peak_mach = Metric(tr("Peak at Mach"), unit="", digits=3)
+        self.m_cd_two = Metric(tr("Cd at Mach 2"), unit="", digits=3)
         layout.addWidget(
             metric_row(self.m_cd_low, self.m_cd_peak, self.m_cd_peak_mach, self.m_cd_two)
         )
@@ -298,7 +312,8 @@ class VehicleSection(Section):
             if not self.finish.set_value(rd.surface_roughness_um):
                 # A roughness written by hand into the file keeps its own entry
                 self.finish.addItem(
-                    f"Custom ({rd.surface_roughness_um:g} µm)", rd.surface_roughness_um
+                    tr("Custom ({height:g} µm)", height=rd.surface_roughness_um),
+                    rd.surface_roughness_um,
                 )
                 self.finish.set_value(rd.surface_roughness_um)
             self._toggle_drag()
@@ -385,35 +400,44 @@ class VehicleSection(Section):
                 calculate_stack_cp(rocket, boosters)[0],
             )
             notes.append(
-                f"The figures above are for {rocket.name} alone, after the last separation; "
-                "the Boosters tab has the vehicle on the pad."
+                tr(
+                    "The figures above are for {name} alone, after the last separation; "
+                    "the Boosters tab has the vehicle on the pad.",
+                    name=rocket.name,
+                )
             )
         elif boosters:
-            notes.append("A booster is not valid yet; see the Boosters tab.")
+            notes.append(tr("A booster is not valid yet; see the Boosters tab."))
         if result is None or result.vacuum.mass_flow_rate is None:
             self.m_tw.set_value(None)
             self.m_burn.set_value(None)
-            notes.append("Run the engine for thrust-to-weight and burn time.")
+            notes.append(tr("Run the engine for thrust-to-weight and burn time."))
         else:
             self.m_burn.set_value(rocket.engine.propellant_mass / result.vacuum.mass_flow_rate)
             if result.sea_level is None:
                 self.m_tw.set_value(None)
                 notes.append(
-                    "The chamber pressure is too low for choked flow at sea level, "
-                    "so there is no liftoff thrust to compare with the weight."
+                    tr(
+                        "The chamber pressure is too low for choked flow at sea level, "
+                        "so there is no liftoff thrust to compare with the weight."
+                    )
                 )
             else:
                 thrust = result.sea_level.thrust
                 self.m_tw.set_value(thrust / (rocket.wet_mass * G0))
                 if thrust < rocket.wet_mass * G0:
-                    notes.append("Sea-level thrust is below the liftoff weight.")
+                    notes.append(tr("Sea-level thrust is below the liftoff weight."))
         if self._aero.stability_margin < 1.0:
             notes.append(
-                "Margin below 1 caliber at liftoff: move mass forward or enlarge the fins."
+                tr("Margin below 1 caliber at liftoff: move mass forward or enlarge the fins.")
             )
         elif self._aero.stability_margin > 4.0:
-            notes.append("Margin above 4 calibers: the vehicle will weathercock strongly in wind.")
-        self.design_note.setText("  ".join(notes) or "Barrowman static stability at Mach < 0.5.")
+            notes.append(
+                tr("Margin above 4 calibers: the vehicle will weathercock strongly in wind.")
+            )
+        self.design_note.setText(
+            "  ".join(notes) or tr("Barrowman static stability at Mach < 0.5.")
+        )
         self.diagram.refresh()
         self._update_drag(result)
 
@@ -451,14 +475,22 @@ class VehicleSection(Section):
         self.m_cd_two.set_value(float(np.interp(2.0, mach, coast)))
         if parts is None:
             self.drag_note.setText(
-                "The same coefficient at every speed. It underestimates drag near and above "
-                "Mach 1; choose the geometry model for flights faster than about Mach 0.8."
+                tr(
+                    "The same coefficient at every speed. It underestimates drag near and above "
+                    "Mach 1; choose the geometry model for flights faster than about Mach 0.8."
+                )
             )
         else:
             self.drag_note.setText(
-                "Sea level, zero angle of attack, referred to the body cross-section. "
-                "Launch guides and other protrusions are not included."
-                + ("" if burning is not None else "  Run the engine for the burning curve.")
+                tr(
+                    "Sea level, zero angle of attack, referred to the body cross-section. "
+                    "Launch guides and other protrusions are not included."
+                )
+                + (
+                    ""
+                    if burning is not None
+                    else "  " + tr("Run the engine for the burning curve.")
+                )
             )
         self.drag_plot.refresh()
 
@@ -481,10 +513,10 @@ class VehicleSection(Section):
         if d["parts"] is not None:
             for index, (key, label) in enumerate(
                 (
-                    ("friction", "Skin friction"),
-                    ("base", "Base"),
-                    ("fins", "Fins"),
-                    ("nose", "Nose"),
+                    ("friction", tr("Skin friction")),
+                    ("base", tr("Base")),
+                    ("fins", tr("Fins")),
+                    ("nose", tr("Nose")),
                 )
             ):
                 ax.plot(
@@ -501,7 +533,7 @@ class VehicleSection(Section):
                 color=p.signal,
                 linewidth=1.2,
                 linestyle=(0, (4, 3)),
-                label="Total, engine burning",
+                label=tr("Total, engine burning"),
             )
         if d["stacked"] is not None:
             ax.plot(
@@ -510,13 +542,13 @@ class VehicleSection(Section):
                 color=p.text,
                 linewidth=1.2,
                 linestyle=(0, (1, 2)),
-                label="Total with boosters, coasting",
+                label=tr("Total with boosters, coasting"),
             )
-        ax.plot(d["mach"], d["coast"], color=p.signal, linewidth=1.8, label="Total, coasting")
+        ax.plot(d["mach"], d["coast"], color=p.signal, linewidth=1.8, label=tr("Total, coasting"))
         ax.set_xlim(0.0, 3.0)
         ax.set_ylim(0.0, None)
-        ax.set_xlabel("Mach number")
-        ax.set_ylabel("Drag coefficient")
+        ax.set_xlabel(tr("Mach number"))
+        ax.set_ylabel(tr("Drag coefficient"))
         ax.legend(loc="upper right", ncols=2)
 
     def _diagram_data(self) -> dict[str, np.ndarray]:
@@ -600,7 +632,7 @@ class VehicleSection(Section):
         marker_y = (radius + max(fin.span for fin, _ in fin_sets)) * 1.25 * scale
         for value, label, color in (
             (cg_full, "CG", p.text),
-            (cg_dry, "CG empty", p.muted),
+            (cg_dry, tr("CG empty"), p.muted),
             (cp, "CP", p.signal),
         ):
             ax.plot(
@@ -622,16 +654,30 @@ class VehicleSection(Section):
                 arrowprops={"arrowstyle": "-", "color": color, "linewidth": 0.6},
             )
         ax.set_aspect("equal", adjustable="datalim")
-        ax.set_xlabel(f"Station from nose tip  [{unit}]")
+        ax.set_xlabel(tr("Station from nose tip  [{unit}]", unit=unit))
         ax.set_yticks([])
         ax.spines["left"].set_visible(False)
         ax.grid(axis="y", visible=False)
-        stages = f", {len(self._stack) + 1} stages" if self._stack else ""
-        ax.set_title(
-            f"{rocket.name}   {fmt(UNITS.show(end, Quantity.LENGTH))} {unit} long, "
-            f"{fmt(UNITS.show(rocket.reference_diameter, Quantity.LENGTH))} {unit} diameter"
-            f"{stages}"
-        )
+        length = fmt(UNITS.show(end, Quantity.LENGTH))
+        diameter = fmt(UNITS.show(rocket.reference_diameter, Quantity.LENGTH))
+        if self._stack:
+            title = tr(
+                "{name}   {length} {unit} long, {diameter} {unit} diameter, {stages} stages",
+                name=rocket.name,
+                length=length,
+                diameter=diameter,
+                unit=unit,
+                stages=len(self._stack) + 1,
+            )
+        else:
+            title = tr(
+                "{name}   {length} {unit} long, {diameter} {unit} diameter",
+                name=rocket.name,
+                length=length,
+                diameter=diameter,
+                unit=unit,
+            )
+        ax.set_title(title)
 
     def report_figures(self) -> list[tuple[str, object, float]]:
         return [("vehicle", self.diagram, 2.6), ("drag", self.drag_plot, 3.4)]
@@ -661,13 +707,13 @@ class StagesView(QWidget):
     def _columns(self) -> list[str]:
         _, mass, _, force = self._scales()
         return [
-            "Stage",
-            f"Dry  [{mass}]",
-            f"Propellant  [{mass}]",
-            "Engines",
-            f"Thrust/engine vac  [{force}]",
-            "Isp SL  [s]",
-            "Isp vac  [s]",
+            tr("Stage"),
+            tr("Dry  [{unit}]", unit=mass),
+            tr("Propellant  [{unit}]", unit=mass),
+            tr("Engines"),
+            tr("Thrust/engine vac  [{unit}]", unit=force),
+            tr("Isp SL  [s]"),
+            tr("Isp vac  [s]"),
         ]
 
     def __init__(self):
@@ -678,18 +724,18 @@ class StagesView(QWidget):
         top = QHBoxLayout()
         self.preset = Choice(
             [
-                ("Medium-lift reference", "medium"),
-                ("Heavy-lift reference", "heavy"),
-                ("Two-stage small launcher", "small"),
+                (tr("Medium-lift reference"), "medium"),
+                (tr("Heavy-lift reference"), "heavy"),
+                (tr("Two-stage small launcher"), "small"),
             ]
         )
-        load = QPushButton("Load")
+        load = QPushButton(tr("Load"))
         load.clicked.connect(self._load_preset)
-        add = QPushButton("Add stage")
+        add = QPushButton(tr("Add stage"))
         add.clicked.connect(
             lambda: self._add_stage("Stage", 5000.0, 50_000.0, 1, 500e3, 0.0, 330.0)
         )
-        remove = QPushButton("Remove last")
+        remove = QPushButton(tr("Remove last"))
         remove.clicked.connect(
             lambda: self.table.setRowCount(max(1, self.table.rowCount() - 1)) or self._compute()
         )
@@ -700,7 +746,7 @@ class StagesView(QWidget):
         top.addWidget(add)
         top.addWidget(remove)
         top.addStretch()
-        top.addWidget(caption("Payload"))
+        top.addWidget(caption(tr("Payload")))
         top.addWidget(self.payload)
         layout.addLayout(top)
 
@@ -712,9 +758,9 @@ class StagesView(QWidget):
         self.table.itemChanged.connect(lambda _item: self._compute())
         layout.addWidget(self.table)
 
-        self.total = Metric("Ideal delta-v", Quantity.VELOCITY)
-        self.liftoff = Metric("Liftoff mass", Quantity.MASS)
-        self.tw = Metric("Liftoff thrust / weight", unit="", digits=3)
+        self.total = Metric(tr("Ideal delta-v"), Quantity.VELOCITY)
+        self.liftoff = Metric(tr("Liftoff mass"), Quantity.MASS)
+        self.tw = Metric(tr("Liftoff thrust / weight"), unit="", digits=3)
         layout.addWidget(metric_row(self.total, self.liftoff, self.tw))
         self.breakdown = ResultTable(self._breakdown_headers())
         layout.addWidget(self.breakdown)
@@ -723,7 +769,9 @@ class StagesView(QWidget):
         self.plot.setMinimumHeight(130)
         layout.addWidget(self.plot, 1)
         layout.addWidget(
-            hint("Tsiolkovsky delta-v with vacuum Isp; gravity and drag losses are not included.")
+            hint(
+                tr("Tsiolkovsky delta-v with vacuum Isp; gravity and drag losses are not included.")
+            )
         )
         self.payload.changed_si.connect(lambda _v: self._compute())
         self._vehicle = None
@@ -733,11 +781,11 @@ class StagesView(QWidget):
     @staticmethod
     def _breakdown_headers() -> list[str]:
         return [
-            "Stage",
-            f"Delta-v  [{UNITS.unit(Quantity.VELOCITY)}]",
-            "Burn time  [s]",
-            "T/W at ignition",
-            "Mass ratio",
+            tr("Stage"),
+            tr("Delta-v  [{unit}]", unit=UNITS.unit(Quantity.VELOCITY)),
+            tr("Burn time  [s]"),
+            tr("T/W at ignition"),
+            tr("Mass ratio"),
         ]
 
     def _convert_table(self) -> None:
@@ -932,8 +980,8 @@ class StagesView(QWidget):
             left += dv
         leo = UNITS.show(9400.0, Quantity.VELOCITY)
         for target_si, label in (
-            (7800.0, "LEO orbital velocity"),
-            (9400.0, "LEO incl. typical losses"),
+            (7800.0, tr("LEO orbital velocity")),
+            (9400.0, tr("LEO incl. typical losses")),
         ):
             target = UNITS.show(target_si, Quantity.VELOCITY)
             # Drawn above and below the bar so they never cross a stage label
@@ -949,7 +997,7 @@ class StagesView(QWidget):
         ax.set_ylim(-0.5, 0.6)
         ax.set_axisbelow(True)
         ax.set_yticks([])
-        ax.set_xlabel(f"Cumulative ideal delta-v  [{unit}]")
+        ax.set_xlabel(tr("Cumulative ideal delta-v  [{unit}]", unit=unit))
         ax.set_xlim(0, max(left, leo) * 1.08)
         ax.grid(axis="y", visible=False)
         ax.spines["left"].set_visible(False)

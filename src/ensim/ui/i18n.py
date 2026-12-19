@@ -11,6 +11,8 @@ without a translation is shown in English.
 Values are passed by name and formatted by the text itself, so a translation
 can put them in another order. The first argument must be a literal:
 ``scripts/update_translations.py`` finds the texts by reading the source.
+Texts that the library writes in English (event names, mode names) are shown
+through :func:`core_text`.
 
 The language is set once, when the application starts, before the windows are
 built. Units, symbols, propellant names and numbers are not translated, and
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -109,3 +112,76 @@ def tr(text: str, **values: object) -> str:
     except (KeyError, IndexError, ValueError):
         # A broken translation must not take the interface down with it
         return text.format(**values)
+
+
+def mark(text: str) -> str:
+    """Return ``text`` unchanged; it only lists the text for the translators.
+
+    For texts that are written in the library and shown later through
+    :func:`core_text`: the library itself stays in English.
+    """
+    return text
+
+
+# Texts the library writes that reach the screen or a report
+CORE_TEXTS = (
+    # Sweep inputs
+    mark("O/F"),
+    mark("Chamber pressure"),
+    mark("Area ratio"),
+    # Surface finishes of the drag build-up
+    mark("Polished"),
+    mark("Smooth paint"),
+    mark("Ordinary paint"),
+    mark("Rough paint"),
+    mark("Unfinished"),
+    # Flight events
+    mark("Liftoff"),
+    mark("Burnout"),
+    mark("Main engine burnout"),
+    mark("Main engine ignition"),
+    mark("Apogee"),
+    mark("Drogue"),
+    mark("Main parachute"),
+    mark("Landing"),
+    # Acoustic modes of the chamber
+    mark("1st Radial (1R) - Breathing mode"),
+    mark("2nd Radial (2R)"),
+    mark("1st Tangential (1T) - Spinning mode, most common instability"),
+    mark("1st Combined (1T1R)"),
+    mark("2nd Tangential (2T)"),
+    mark("2nd Combined (2T1R)"),
+    mark("3rd Tangential (3T)"),
+)
+
+_LONGITUDINAL = re.compile(r"(\d+)(?:st|nd|rd|th) longitudinal")
+_MODE = re.compile(r"(\S+) - (Radial|Tangential|Combined) mode")
+
+
+def core_text(text: str) -> str:
+    """A text written by the library, in the language in use.
+
+    Covers the texts of :data:`CORE_TEXTS`, the events of a staged flight
+    (``"Booster 1 separation"``) and the generated names of acoustic modes.
+    Anything else comes back as it is.
+    """
+    if text in _catalog:
+        return _catalog[text]
+    if text.endswith(" separation"):
+        return tr("{stage} separation", stage=text[: -len(" separation")])
+    if text.endswith(" ignition"):
+        return tr("{stage} ignition", stage=text[: -len(" ignition")])
+    if text.endswith(" burnout"):
+        return tr("{stage} burnout", stage=text[: -len(" burnout")])
+    match = _LONGITUDINAL.fullmatch(text)
+    if match:
+        return tr("Longitudinal, order {order}", order=match[1])
+    match = _MODE.fullmatch(text)
+    if match:
+        kind = {
+            "Radial": tr("{mode} - Radial mode", mode=match[1]),
+            "Tangential": tr("{mode} - Tangential mode", mode=match[1]),
+            "Combined": tr("{mode} - Combined mode", mode=match[1]),
+        }
+        return kind[match[2]]
+    return text

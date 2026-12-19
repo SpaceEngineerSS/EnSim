@@ -93,6 +93,7 @@ ensim = [
     "py.typed",
     "data/*.dat",
     "data/coolants/*.npz",
+    "ui/locale/*.json",
     "examples/*.ensim",
     "assets/*.png",
     "assets/*.svg",

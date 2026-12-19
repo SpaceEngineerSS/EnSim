@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from ensim.core.geometry import ChamberContour
     from ensim.core.rocket import Booster, Rocket
 
+from .i18n import tr
 from .tasks import TaskRunner
 
 
@@ -284,10 +285,10 @@ class Workspace(QObject):
         silently run on a result that no longer matches the inputs on screen.
         """
         if self.result is None:
-            self.message.emit("Run the engine first")
+            self.message.emit(tr("Run the engine first"))
             return None
         if not self.engine_is_current():
-            self.message.emit("The engine inputs changed since the last run; run it again (F5)")
+            self.message.emit(tr("The engine inputs changed since the last run; run it again (F5)"))
             return None
         return self.result
 
@@ -329,7 +330,7 @@ class Workspace(QObject):
     def snapshot(self) -> dict[str, Any]:
         """Engine inputs and headline results, for the comparison table."""
         if self.result is None:
-            raise ValueError("Run the engine first")
+            raise ValueError(tr("Run the engine first"))
         r = self.result
         return {
             "inputs": asdict(r.inputs),

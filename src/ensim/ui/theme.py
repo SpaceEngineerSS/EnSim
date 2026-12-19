@@ -96,6 +96,32 @@ def using(palette: Palette):
         _current = previous
 
 
+# System faces for the scripts IBM Plex does not have, by language
+_SCRIPT_FONTS = {
+    "zh": ("Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "SimHei"),
+    "ja": ("Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "MS Gothic"),
+    "ko": ("Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR"),
+}
+
+
+def plot_fonts() -> list[str]:
+    """Font families for the plots: Plex, then a face that has the language's script.
+
+    Qt finds a fallback face by itself; matplotlib only looks in the list it
+    is given, so Chinese, Japanese and Korean need a system face named here.
+    """
+    from matplotlib import font_manager
+
+    from .i18n import language
+
+    families = [SANS]
+    wanted = _SCRIPT_FONTS.get(language(), ())
+    if wanted:
+        installed = {font.name for font in font_manager.fontManager.ttflist}
+        families += [name for name in wanted if name in installed][:1]
+    return [*families, "DejaVu Sans"]
+
+
 def load_fonts() -> None:
     """Register the bundled IBM Plex faces with Qt."""
     from PyQt6.QtGui import QFontDatabase
@@ -343,7 +369,7 @@ def matplotlib_rc(p: Palette | None = None) -> dict:
         "legend.labelcolor": p.muted,
         "lines.linewidth": 1.4,
         "lines.solid_capstyle": "round",
-        "font.family": [SANS, "DejaVu Sans"],
+        "font.family": plot_fonts(),
         "font.size": 10,
         "text.color": p.text,
         "mathtext.default": "regular",

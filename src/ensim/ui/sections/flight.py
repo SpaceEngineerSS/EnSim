@@ -15,6 +15,7 @@ from ensim.core.wind import WindProfile
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
+from ..i18n import core_text, tr
 from ..units import UNITS
 from ..widgets.controls import (
     Form,
@@ -37,67 +38,71 @@ def _flight_kwargs(workspace) -> dict:
 
 
 class FlightSection(Section):
-    title = "Flight"
+    title = tr("Flight")
     icon_name = "flight"
-    run_label = "Fly"
+    run_label = tr("Fly")
 
     def build(self) -> None:
         self._loading = False
         self._result: FlightResult6DOF | None = None
         self._pending = False
         form = Form()
-        form.heading("Launch")
+        form.heading(tr("Launch"))
         self.elevation = form.add(
-            "Rail elevation", NumberField(87.0, 30.0, 90.0, decimals=1, step=0.5, suffix="deg")
+            tr("Rail elevation"), NumberField(87.0, 30.0, 90.0, decimals=1, step=0.5, suffix="deg")
         )
         self.azimuth = form.add(
-            "Azimuth",
+            tr("Azimuth"),
             NumberField(0.0, 0.0, 360.0, decimals=1, step=5.0, suffix="deg"),
-            "Clockwise from north",
+            tr("Clockwise from north"),
         )
         self.rail = form.add(
-            "Rail length", NumberField(3.0, 0.0, 50.0, Quantity.LENGTH, decimals=2, step=0.5)
+            tr("Rail length"), NumberField(3.0, 0.0, 50.0, Quantity.LENGTH, decimals=2, step=0.5)
         )
-        form.heading("Weather")
+        form.heading(tr("Weather"))
         self.wind = form.add(
-            "Surface wind",
+            tr("Surface wind"),
             NumberField(0.0, 0.0, 40.0, Quantity.VELOCITY, decimals=1, step=0.5),
-            "Measured 10 m (33 ft) above the ground; it grows with height by the 1/7 power law",
+            tr("Measured 10 m (33 ft) above the ground; it grows with height by the 1/7 power law"),
         )
         self.wind_dir = form.add(
-            "Wind from", NumberField(270.0, 0.0, 360.0, decimals=0, step=10.0, suffix="deg")
+            tr("Wind from"), NumberField(270.0, 0.0, 360.0, decimals=0, step=10.0, suffix="deg")
         )
         self.wind_load = quiet_button(
-            "Load table…",
-            tooltip="A text or CSV file with three columns: height above the ground in m, "
-            "speed in m/s and the direction the wind blows from in degrees",
+            tr("Load table…"),
+            tooltip=tr(
+                "A text or CSV file with three columns: height above the ground in m, "
+                "speed in m/s and the direction the wind blows from in degrees"
+            ),
         )
-        self.wind_clear = quiet_button("Clear", tooltip="Go back to the surface wind")
+        self.wind_clear = quiet_button(tr("Clear"), tooltip=tr("Go back to the surface wind"))
         self.wind_load.clicked.connect(self._choose_wind_table)
         self.wind_clear.clicked.connect(self.clear_wind_table)
         form.span(hbox(self.wind_load, self.wind_clear))
         self.wind_note = form.span(hint(""))
-        form.heading("Site")
+        form.heading(tr("Site"))
         self.site_alt = form.add(
-            "Altitude", NumberField(0.0, -400.0, 5000.0, Quantity.LENGTH, decimals=0, step=10.0)
+            tr("Altitude"), NumberField(0.0, -400.0, 5000.0, Quantity.LENGTH, decimals=0, step=10.0)
         )
-        self.wgs84 = form.span(QCheckBox("Round, rotating Earth (WGS-84, J2)"))
-        position = "Used by the round Earth model, and to place an exported track on the map"
+        self.wgs84 = form.span(QCheckBox(tr("Round, rotating Earth (WGS-84, J2)")))
+        position = tr("Used by the round Earth model, and to place an exported track on the map")
         self.lat = form.add(
-            "Latitude",
+            tr("Latitude"),
             NumberField(0.0, -90.0, 90.0, decimals=4, step=0.1, suffix="deg"),
             position,
         )
         self.lon = form.add(
-            "Longitude",
+            tr("Longitude"),
             NumberField(0.0, -180.0, 180.0, decimals=4, step=0.1, suffix="deg"),
             position,
         )
-        form.heading("Integration")
-        self.adaptive = form.span(QCheckBox("Adaptive step (Dormand-Prince 5(4))"))
-        self.dt = form.add("Step", NumberField(0.01, 1e-4, 0.1, decimals=4, step=0.005, suffix="s"))
+        form.heading(tr("Integration"))
+        self.adaptive = form.span(QCheckBox(tr("Adaptive step (Dormand-Prince 5(4))")))
+        self.dt = form.add(
+            tr("Step"), NumberField(0.01, 1e-4, 0.1, decimals=4, step=0.005, suffix="s")
+        )
         self.max_time = form.add(
-            "Stop after", NumberField(600.0, 5.0, 7200.0, decimals=0, step=30.0, suffix="s")
+            tr("Stop after"), NumberField(600.0, 5.0, 7200.0, decimals=0, step=30.0, suffix="s")
         )
         fields = [
             self.elevation,
@@ -116,10 +121,10 @@ class FlightSection(Section):
         self.split(
             form,
             tabs(
-                ("Summary", self._summary_view()),
-                ("Trajectory", self._trajectory_view()),
-                ("Histories", self._history_view()),
-                ("Dispersion", self.dispersion),
+                (tr("Summary"), self._summary_view()),
+                (tr("Trajectory"), self._trajectory_view()),
+                (tr("Histories"), self._history_view()),
+                (tr("Dispersion"), self.dispersion),
             ),
         )
         self.workspace.project_loaded.connect(self.load_from_project)
@@ -130,7 +135,7 @@ class FlightSection(Section):
 
     def _choose_wind_table(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Wind table", "", "Tables (*.csv *.txt *.dat);;All files (*)"
+            self, tr("Wind table"), "", tr("Tables (*.csv *.txt *.dat);;All files (*)")
         )
         if path:
             self.load_wind_table(path)
@@ -140,11 +145,11 @@ class FlightSection(Section):
         try:
             profile = WindProfile.from_csv(path)
         except (OSError, UnicodeDecodeError, ValueError) as error:
-            self.workspace.message.emit(f"Wind table not loaded: {error}")
+            self.workspace.message.emit(tr("Wind table not loaded: {error}", error=error))
             return False
         self.workspace.update("environment", wind_profile=profile.rows())
         self._show_wind_table()
-        self.workspace.message.emit(f"Wind table loaded from {Path(path).name}")
+        self.workspace.message.emit(tr("Wind table loaded from {file}", file=Path(path).name))
         return True
 
     def clear_wind_table(self) -> None:
@@ -163,25 +168,43 @@ class FlightSection(Section):
             low = UNITS.show(rows[0][0], Quantity.LENGTH)
             high = UNITS.show(rows[-1][0], Quantity.LENGTH)
             fastest = UNITS.show(max(row[1] for row in rows), Quantity.VELOCITY)
-            levels = "1 level" if len(rows) == 1 else f"{len(rows)} levels"
-            self.wind_note.setText(
-                f"Wind table: {levels}, {low:,.0f} to {high:,.0f} {unit}, "
-                f"up to {fastest:.1f} {speed_unit}. It replaces the surface wind."
-            )
+            values = {
+                "levels": len(rows),
+                "low": low,
+                "high": high,
+                "unit": unit,
+                "fastest": fastest,
+                "speed_unit": speed_unit,
+            }
+            if len(rows) == 1:
+                text = tr(
+                    "Wind table: 1 level, {low:,.0f} to {high:,.0f} {unit}, "
+                    "up to {fastest:.1f} {speed_unit}. It replaces the surface wind.",
+                    **values,
+                )
+            else:
+                text = tr(
+                    "Wind table: {levels} levels, {low:,.0f} to {high:,.0f} {unit}, "
+                    "up to {fastest:.1f} {speed_unit}. It replaces the surface wind.",
+                    **values,
+                )
+            self.wind_note.setText(text)
         else:
-            self.wind_note.setText("No wind table: the surface wind and the power law are used.")
+            self.wind_note.setText(
+                tr("No wind table: the surface wind and the power law are used.")
+            )
         self.dispersion.sync_wind(loaded)
 
     def _summary_view(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.m_apogee = Metric("Apogee", Quantity.LENGTH)
-        self.m_speed = Metric("Max speed", Quantity.VELOCITY)
-        self.m_mach = Metric("Max Mach", unit="", digits=3)
-        self.m_accel = Metric("Max acceleration", unit="g", digits=3)
-        self.m_q = Metric("Max q", Quantity.PRESSURE)
-        self.m_range = Metric("Landing distance", Quantity.LENGTH)
+        self.m_apogee = Metric(tr("Apogee"), Quantity.LENGTH)
+        self.m_speed = Metric(tr("Max speed"), Quantity.VELOCITY)
+        self.m_mach = Metric(tr("Max Mach"), unit="", digits=3)
+        self.m_accel = Metric(tr("Max acceleration"), unit="g", digits=3)
+        self.m_q = Metric(tr("Max q"), Quantity.PRESSURE)
+        self.m_range = Metric(tr("Landing distance"), Quantity.LENGTH)
         layout.addWidget(
             metric_row(
                 self.m_apogee, self.m_speed, self.m_mach, self.m_accel, self.m_q, self.m_range
@@ -190,23 +213,23 @@ class FlightSection(Section):
         body = QWidget()
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(18, 0, 18, 12)
-        body_layout.addWidget(caption("Events"))
-        self.events = ResultTable(["Event", "Time  [s]", "Altitude", "Speed"])
+        body_layout.addWidget(caption(tr("Events")))
+        self.events = ResultTable([tr("Event"), tr("Time  [s]"), tr("Altitude"), tr("Speed")])
         body_layout.addWidget(self.events, 1)
-        self.flight_note = hint("Run the engine and set up the vehicle, then fly (F5).")
+        self.flight_note = hint(tr("Run the engine and set up the vehicle, then fly (F5)."))
         body_layout.addWidget(self.flight_note)
         layout.addWidget(body, 1)
         return page
 
     def _trajectory_view(self) -> QWidget:
         self.trajectory_plot = PlotCanvas(
-            self._render_trajectory, self._trajectory_data, "Fly to see the trajectory."
+            self._render_trajectory, self._trajectory_data, tr("Fly to see the trajectory.")
         )
         return self.trajectory_plot
 
     def _history_view(self) -> QWidget:
         self.history_plot = PlotCanvas(
-            self._render_history, self._history_data, "Fly to see the time histories."
+            self._render_history, self._history_data, tr("Fly to see the time histories.")
         )
         return self.history_plot
 
@@ -253,7 +276,7 @@ class FlightSection(Section):
         if not self.workspace.engine_is_current():
             self._pending = True
             self.set_running(True)
-            self.workspace.message.emit("Running the engine first")
+            self.workspace.message.emit(tr("Running the engine first"))
             self.workspace.run_engine()
             return
         try:
@@ -297,8 +320,8 @@ class FlightSection(Section):
 
     def _failed(self, message: str) -> None:
         self.set_running(False)
-        self.flight_note.setText(f"Flight failed: {message}")
-        self.workspace.message.emit(f"Flight failed: {message}")
+        self.flight_note.setText(tr("Flight failed: {message}", message=message))
+        self.workspace.message.emit(tr("Flight failed: {message}", message=message))
 
     def _done(self, result: FlightResult6DOF) -> None:
         self.set_running(False)
@@ -316,29 +339,40 @@ class FlightSection(Section):
         self._show_events()
         notes = []
         if not result.success:
-            notes.append(result.abort_reason or "The vehicle did not lift off.")
+            notes.append(result.abort_reason or tr("The vehicle did not lift off."))
         if not result.ground_impact:
-            notes.append("Still airborne at the time limit.")
+            notes.append(tr("Still airborne at the time limit."))
         if result.forced_min_steps:
-            notes.append(f"{result.forced_min_steps} adaptive steps hit the minimum step size.")
+            notes.append(
+                tr(
+                    "{steps} adaptive steps hit the minimum step size.",
+                    steps=result.forced_min_steps,
+                )
+            )
         if result.max_mach > 0.8:
             if self.workspace.data.rocket.drag_model == "constant":
                 notes.append(
-                    f"Peak Mach {result.max_mach:.2f}: the constant drag coefficient and the "
-                    "Barrowman centre of pressure are subsonic estimates. The Vehicle page "
-                    "can build the drag up from the geometry against Mach."
+                    tr(
+                        "Peak Mach {mach:.2f}: the constant drag coefficient and the "
+                        "Barrowman centre of pressure are subsonic estimates. The Vehicle page "
+                        "can build the drag up from the geometry against Mach.",
+                        mach=result.max_mach,
+                    )
                 )
             else:
                 notes.append(
-                    f"Peak Mach {result.max_mach:.2f}: the Barrowman centre of pressure is "
-                    "a subsonic estimate."
+                    tr(
+                        "Peak Mach {mach:.2f}: the Barrowman centre of pressure is "
+                        "a subsonic estimate.",
+                        mach=result.max_mach,
+                    )
                 )
         falling = [stage.name for stage in result.spent_stages if not stage.ground_impact]
         if falling:
-            notes.append(f"{', '.join(falling)} still falling at the time limit.")
-        base = "US76 atmosphere; Barrowman aerodynamics; rigid body."
+            notes.append(tr("{stages} still falling at the time limit.", stages=", ".join(falling)))
+        base = tr("US76 atmosphere; Barrowman aerodynamics; rigid body.")
         if result.spent_stages:
-            base += " Dropped boosters fall as point masses."
+            base += " " + tr("Dropped boosters fall as point masses.")
         self.flight_note.setText("  ".join(notes) or base)
         self.trajectory_plot.refresh()
         self.history_plot.refresh()
@@ -349,10 +383,10 @@ class FlightSection(Section):
             return
         self.events.setHorizontalHeaderLabels(
             [
-                "Event",
-                "Time  [s]",
-                f"Altitude  [{UNITS.unit(Quantity.LENGTH)}]",
-                f"Speed  [{UNITS.unit(Quantity.VELOCITY)}]",
+                tr("Event"),
+                tr("Time  [s]"),
+                tr("Altitude  [{unit}]", unit=UNITS.unit(Quantity.LENGTH)),
+                tr("Speed  [{unit}]", unit=UNITS.unit(Quantity.VELOCITY)),
             ]
         )
 
@@ -364,10 +398,10 @@ class FlightSection(Section):
             ]
 
         staged = bool(result.stage_events)
-        rows = [["Liftoff", result.liftoff_time, *at(result.liftoff_time)]]
+        rows = [[tr("Liftoff"), result.liftoff_time, *at(result.liftoff_time)]]
         rows += [
             [
-                event.name,
+                core_text(event.name),
                 event.time,
                 float(UNITS.show(event.altitude, Quantity.LENGTH)),
                 float(UNITS.show(event.speed, Quantity.VELOCITY)),
@@ -376,7 +410,7 @@ class FlightSection(Section):
         ]
         rows.append(
             [
-                "Main engine burnout" if staged else "Burnout",
+                tr("Main engine burnout") if staged else tr("Burnout"),
                 result.burnout_time,
                 *at(result.burnout_time),
             ]
@@ -384,21 +418,25 @@ class FlightSection(Section):
         if result.apogee_reached:
             rows.append(
                 [
-                    "Apogee",
+                    tr("Apogee"),
                     result.apogee_time,
                     float(UNITS.show(result.apogee_altitude, Quantity.LENGTH)),
                     at(result.apogee_time)[1],
                 ]
             )
         if result.drogue_deploy_time is not None:
-            rows.append(["Drogue", result.drogue_deploy_time, *at(result.drogue_deploy_time)])
+            rows.append([tr("Drogue"), result.drogue_deploy_time, *at(result.drogue_deploy_time)])
         if result.parachute_deploy_time is not None:
             rows.append(
-                ["Main parachute", result.parachute_deploy_time, *at(result.parachute_deploy_time)]
+                [
+                    tr("Main parachute"),
+                    result.parachute_deploy_time,
+                    *at(result.parachute_deploy_time),
+                ]
             )
         rows.append(
             [
-                "Landing" if result.ground_impact else "End of run",
+                tr("Landing") if result.ground_impact else tr("End of run"),
                 result.flight_time,
                 *at(result.flight_time),
             ]
@@ -407,7 +445,7 @@ class FlightSection(Section):
             if stage.ground_impact:
                 rows.append(
                     [
-                        f"{stage.name} landing",
+                        tr("{stage} landing", stage=stage.name),
                         stage.impact_time,
                         0.0,
                         float(UNITS.show(stage.impact_speed, Quantity.VELOCITY)),
@@ -477,9 +515,9 @@ class FlightSection(Section):
                 markersize=4,
                 color=p.text,
             )
-        ax1.set_xlabel(f"Ground distance  [{unit}]")
-        ax1.set_ylabel(f"Altitude  [{unit}]")
-        ax1.set_title("Profile")
+        ax1.set_xlabel(tr("Ground distance  [{unit}]", unit=unit))
+        ax1.set_ylabel(tr("Altitude  [{unit}]", unit=unit))
+        ax1.set_title(tr("Profile"))
         e, n = decimate(self._length(r.position_x), self._length(r.position_y))
         ax2.plot(e, n, color=p.series[1])
         for stage in r.spent_stages:
@@ -503,9 +541,9 @@ class FlightSection(Section):
                 markersize=7,
             )
         ax2.set_aspect("equal", adjustable="datalim")
-        ax2.set_xlabel(f"East  [{unit}]")
-        ax2.set_ylabel(f"North  [{unit}]")
-        ax2.set_title("Ground track")
+        ax2.set_xlabel(tr("East  [{unit}]", unit=unit))
+        ax2.set_ylabel(tr("North  [{unit}]", unit=unit))
+        ax2.set_title(tr("Ground track"))
 
     def _history_data(self):
         r = self._result
@@ -522,16 +560,16 @@ class FlightSection(Section):
         series = [
             (
                 r.position_z * UNITS.show(1.0, Quantity.LENGTH),
-                f"Altitude  [{UNITS.unit(Quantity.LENGTH)}]",
+                tr("Altitude  [{unit}]", unit=UNITS.unit(Quantity.LENGTH)),
                 p.signal,
             ),
-            (r.mach, "Mach", p.series[1]),
+            (r.mach, tr("Mach"), p.series[1]),
             (
                 np.array([UNITS.show(f, Quantity.FORCE) for f in r.thrust]),
-                f"Thrust  [{UNITS.unit(Quantity.FORCE)}]",
+                tr("Thrust  [{unit}]", unit=UNITS.unit(Quantity.FORCE)),
                 p.series[2],
             ),
-            (r.angle_of_attack, "Angle of attack  [deg]", p.series[3]),
+            (r.angle_of_attack, tr("Angle of attack  [deg]"), p.series[3]),
         ]
         for ax, (values, label, color) in zip(axes, series, strict=True):
             t, v = decimate(r.time, values)
@@ -542,7 +580,7 @@ class FlightSection(Section):
             color=p.muted,
             linewidth=1.0,
         )
-        axes[2].legend(["thrust", "drag"], loc="upper right")
+        axes[2].legend([tr("thrust"), tr("drag")], loc="upper right")
         # The wind profile falls to zero at the ground, which swings the angle of
         # attack in the last metre; scale the axis on the flight before that
         aloft = r.time < r.time[-1] - 1.0
@@ -551,7 +589,7 @@ class FlightSection(Section):
             pad = max(0.08 * (high - low), 0.05)
             axes[3].set_ylim(low - pad, high + pad)
         for ax in axes[2:]:
-            ax.set_xlabel("Time  [s]")
+            ax.set_xlabel(tr("Time  [s]"))
         for ax in axes:
             if r.apogee_reached:
                 ax.axvline(r.apogee_time, color=p.line_strong, linewidth=0.8, linestyle=(0, (3, 3)))
@@ -570,54 +608,56 @@ class DispersionView(QWidget):
         self.runs = QSpinBox()
         self.runs.setRange(10, 5000)
         self.runs.setValue(100)
-        form.add("Runs", self.runs)
+        form.add(tr("Runs"), self.runs)
         self.thrust_sigma = form.add(
-            "Thrust 1-sigma", NumberField(0.02, 0.0, 0.3, decimals=3, step=0.005, suffix="x")
+            tr("Thrust 1-sigma"), NumberField(0.02, 0.0, 0.3, decimals=3, step=0.005, suffix="x")
         )
         self.isp_sigma = form.add(
-            "Isp 1-sigma", NumberField(0.01, 0.0, 0.2, decimals=3, step=0.005, suffix="x")
+            tr("Isp 1-sigma"), NumberField(0.01, 0.0, 0.2, decimals=3, step=0.005, suffix="x")
         )
         self.cd_sigma = form.add(
-            "Cd 1-sigma", NumberField(0.05, 0.0, 0.5, decimals=3, step=0.01, suffix="x")
+            tr("Cd 1-sigma"), NumberField(0.05, 0.0, 0.5, decimals=3, step=0.01, suffix="x")
         )
         self.angle_sigma = form.add(
-            "Elevation 1-sigma", NumberField(0.5, 0.0, 5.0, decimals=2, step=0.1, suffix="deg")
+            tr("Elevation 1-sigma"), NumberField(0.5, 0.0, 5.0, decimals=2, step=0.1, suffix="deg")
         )
         self.fin_max = form.add(
-            "Fin misalignment",
+            tr("Fin misalignment"),
             NumberField(0.25, 0.0, 3.0, decimals=2, step=0.05, suffix="deg"),
-            "Uniform within plus/minus this angle",
+            tr("Uniform within plus/minus this angle"),
         )
         self.wind_mean = form.add(
-            "Wind mean", NumberField(3.0, 0.0, 30.0, Quantity.VELOCITY, decimals=1, step=0.5)
+            tr("Wind mean"), NumberField(3.0, 0.0, 30.0, Quantity.VELOCITY, decimals=1, step=0.5)
         )
         self.wind_sigma = form.add(
-            "Wind 1-sigma", NumberField(1.5, 0.0, 15.0, Quantity.VELOCITY, decimals=1, step=0.5)
+            tr("Wind 1-sigma"), NumberField(1.5, 0.0, 15.0, Quantity.VELOCITY, decimals=1, step=0.5)
         )
-        self.random_dir = form.span(QCheckBox("Random wind direction"))
+        self.random_dir = form.span(QCheckBox(tr("Random wind direction")))
         self.random_dir.setChecked(True)
         self.table_sigma = form.add(
-            "Table speed 1-sigma",
+            tr("Table speed 1-sigma"),
             NumberField(0.2, 0.0, 1.0, decimals=2, step=0.05, suffix="x"),
-            "With a wind table: every flight multiplies the whole table by one factor",
+            tr("With a wind table: every flight multiplies the whole table by one factor"),
         )
         self.table_turn = form.add(
-            "Table turn 1-sigma",
+            tr("Table turn 1-sigma"),
             NumberField(15.0, 0.0, 90.0, decimals=0, step=5.0, suffix="deg"),
-            "With a wind table: every flight turns the whole table by one angle",
+            tr("With a wind table: every flight turns the whole table by one angle"),
         )
         self.sync_wind(False)
         self.seed = QSpinBox()
         self.seed.setRange(0, 999_999)
         self.seed.setValue(2026)
-        form.add("Seed", self.seed)
+        form.add(tr("Seed"), self.seed)
         self.workers = QSpinBox()
         self.workers.setRange(1, max(1, os.cpu_count() or 1))
         self.workers.setValue(max(1, (os.cpu_count() or 2) - 1))
         form.add(
-            "Processes", self.workers, "1 runs inside the application; more use separate processes"
+            tr("Processes"),
+            self.workers,
+            tr("1 runs inside the application; more use separate processes"),
         )
-        self.run_button = primary_button("Run dispersion", "run")
+        self.run_button = primary_button(tr("Run dispersion"), "run")
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
         side = QWidget()
@@ -631,15 +671,15 @@ class DispersionView(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        self.m_cep = Metric("CEP (50 %)", Quantity.LENGTH)
-        self.m_major = Metric("99.7 % ellipse, semi-major", Quantity.LENGTH)
-        self.m_apogee = Metric("Apogee mean", Quantity.LENGTH)
-        self.m_apogee_sd = Metric("Apogee 1-sigma", Quantity.LENGTH)
-        self.m_landed = Metric("Landed", unit="runs", integer=True)
+        self.m_cep = Metric(tr("CEP (50 %)"), Quantity.LENGTH)
+        self.m_major = Metric(tr("99.7 % ellipse, semi-major"), Quantity.LENGTH)
+        self.m_apogee = Metric(tr("Apogee mean"), Quantity.LENGTH)
+        self.m_apogee_sd = Metric(tr("Apogee 1-sigma"), Quantity.LENGTH)
+        self.m_landed = Metric(tr("Landed"), unit=tr("runs"), integer=True)
         right_layout.addWidget(
             metric_row(self.m_cep, self.m_major, self.m_apogee, self.m_apogee_sd, self.m_landed)
         )
-        self.plot = PlotCanvas(self._render, self._data, "Fly once, then run the dispersion.")
+        self.plot = PlotCanvas(self._render, self._data, tr("Fly once, then run the dispersion."))
         right_layout.addWidget(self.plot, 1)
         layout.addWidget(right, 1)
 
@@ -700,7 +740,9 @@ class DispersionView(QWidget):
                 rail_length=kwargs["rail_length"],
                 chute_diameter=kwargs["chute_diameter"],
                 deploy_at_apogee=kwargs["deploy_at_apogee"],
-                progress=lambda done, total: ctx.progress(done / total, f"{done} of {total} runs"),
+                progress=lambda done, total: ctx.progress(
+                    done / total, tr("{done} of {total} runs", done=done, total=total)
+                ),
                 cancel=ctx.cancelled,
                 flight_options={
                     key: kwargs[key]
@@ -729,7 +771,7 @@ class DispersionView(QWidget):
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)
-        self.section.workspace.message.emit(f"Dispersion failed: {message}")
+        self.section.workspace.message.emit(tr("Dispersion failed: {message}", message=message))
 
     def _done(self, result: DispersionResult) -> None:
         self.run_button.setEnabled(True)
@@ -789,7 +831,7 @@ class DispersionView(QWidget):
                     Line2D([], [], color=p.signal, linewidth=1.2),
                     Line2D([], [], linestyle="", marker="^", markersize=6, color=p.text),
                 ],
-                labels=["landings", "CEP", "99.7 % ellipse", "pad"],
+                labels=[tr("landings"), "CEP", tr("99.7 % ellipse"), tr("pad")],
                 loc="upper left",
                 bbox_to_anchor=(0.0, -0.14),
                 ncols=4,
@@ -800,16 +842,18 @@ class DispersionView(QWidget):
             ax1.text(
                 0.5,
                 0.5,
-                "Fewer than two runs landed\nbefore the time limit.",
+                tr("Fewer than two runs landed\nbefore the time limit."),
                 ha="center",
                 va="center",
                 transform=ax1.transAxes,
                 color=p.muted,
                 fontsize=9,
             )
-        ax1.set_xlabel(f"East  [{unit}]")
-        ax1.set_ylabel(f"North  [{unit}]")
-        ax1.set_title(f"Landing points, {r.n_landed} of {r.num_simulations}")
+        ax1.set_xlabel(tr("East  [{unit}]", unit=unit))
+        ax1.set_ylabel(tr("North  [{unit}]", unit=unit))
+        ax1.set_title(
+            tr("Landing points, {landed} of {runs}", landed=r.n_landed, runs=r.num_simulations)
+        )
         divisor = 1000.0 if UNITS.system == UnitSystem.SI else 1.0
         ax2.hist(
             r.apogees * scale / divisor,
@@ -817,7 +861,7 @@ class DispersionView(QWidget):
             color=p.signal,
             alpha=0.85,
         )
-        ax2.set_xlabel(f"Apogee  [{'km' if divisor > 1 else unit}]")
-        ax2.set_ylabel("Runs")
+        ax2.set_xlabel(tr("Apogee  [{unit}]", unit="km" if divisor > 1 else unit))
+        ax2.set_ylabel(tr("Runs"))
         ax2.yaxis.set_major_locator(MaxNLocator(integer=True))
-        ax2.set_title("Apogee spread")
+        ax2.set_title(tr("Apogee spread"))

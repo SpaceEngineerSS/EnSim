@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import tr
 from ..settings import Settings
 from ..widgets.controls import hint, primary_button
 from ..workspace import Workspace
@@ -70,7 +71,7 @@ class Section(QWidget):
     def set_running(self, running: bool) -> None:
         if self.run_button is not None:
             self.run_button.setEnabled(not running)
-            self.run_button.setText("Running…" if running else self.run_label)
+            self.run_button.setText(tr("Running…") if running else self.run_label)
 
     def split(
         self,

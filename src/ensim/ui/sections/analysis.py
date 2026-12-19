@@ -27,6 +27,7 @@ from ensim.core.optimization import (
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
+from ..i18n import core_text, tr
 from ..units import UNITS, fmt
 from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, hint, primary_button
 from ..widgets.plot import PlotCanvas
@@ -45,7 +46,7 @@ def _side(form: QWidget) -> QWidget:
 
 
 class AnalysisSection(Section):
-    title = "Analysis"
+    title = tr("Analysis")
     icon_name = "analysis"
 
     def build(self) -> None:
@@ -56,11 +57,11 @@ class AnalysisSection(Section):
         self.compare = CompareView(self.workspace)
         self._root.addWidget(
             tabs(
-                ("Sweep", self.sweep),
-                ("Optimise", self.optimize),
-                ("Uncertainty", self.uncertainty),
-                ("MOC contour", self.moc),
-                ("Compare", self.compare),
+                (tr("Sweep"), self.sweep),
+                (tr("Optimise"), self.optimize),
+                (tr("Uncertainty"), self.uncertainty),
+                (tr("MOC contour"), self.moc),
+                (tr("Compare"), self.compare),
             )
         )
 
@@ -81,23 +82,23 @@ class SweepView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         form = Form()
         self.parameter = form.add(
-            "Vary", Choice([(label, key) for key, label in SWEEP_PARAMETERS.items()])
+            tr("Vary"), Choice([(core_text(label), key) for key, label in SWEEP_PARAMETERS.items()])
         )
-        self.start = form.add("From", NumberField(2.0, 0.01, 1e9, decimals=3, step=0.1))
-        self.end = form.add("To", NumberField(4.0, 0.01, 1e9, decimals=3, step=0.1))
+        self.start = form.add(tr("From"), NumberField(2.0, 0.01, 1e9, decimals=3, step=0.1))
+        self.end = form.add(tr("To"), NumberField(4.0, 0.01, 1e9, decimals=3, step=0.1))
         self.steps = QSpinBox()
         self.steps.setRange(3, 200)
         self.steps.setValue(21)
-        form.add("Points", self.steps)
+        form.add(tr("Points"), self.steps)
         self.unit_hint = hint("")
         form.span(self.unit_hint)
-        self.run_button = primary_button("Run sweep", "run")
+        self.run_button = primary_button(tr("Run sweep"), "run")
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
-        form.span(hint("Chamber equilibrium is solved again at every point."))
+        form.span(hint(tr("Chamber equilibrium is solved again at every point.")))
         self.parameter.currentIndexChanged.connect(self._defaults)
         layout.addWidget(_side(form))
-        self.plot = PlotCanvas(self._render, self._data, "Choose an input and run the sweep.")
+        self.plot = PlotCanvas(self._render, self._data, tr("Choose an input and run the sweep."))
         layout.addWidget(self.plot, 1)
         self._defaults()
         # The pressure range is typed in the display unit, so start it afresh
@@ -109,17 +110,17 @@ class SweepView(QWidget):
         if key == "of_ratio":
             self.start.set_value_si(max(0.3, 0.6 * e.of_ratio))
             self.end.set_value_si(1.5 * e.of_ratio)
-            self.unit_hint.setText("Mass ratio of oxidizer to fuel.")
+            self.unit_hint.setText(tr("Mass ratio of oxidizer to fuel."))
         elif key == "chamber_pressure":
             pressure = UNITS.show(e.chamber_pressure_bar * 1e5, Quantity.PRESSURE)
             floor = UNITS.show(2e5, Quantity.PRESSURE)
             self.start.set_value_si(max(floor, 0.3 * pressure))
             self.end.set_value_si(2.0 * pressure)
-            self.unit_hint.setText(f"Values in {UNITS.unit(Quantity.PRESSURE)}.")
+            self.unit_hint.setText(tr("Values in {unit}.", unit=UNITS.unit(Quantity.PRESSURE)))
         else:
             self.start.set_value_si(max(2.0, 0.3 * e.expansion_ratio))
             self.end.set_value_si(3.0 * e.expansion_ratio)
-            self.unit_hint.setText("Exit to throat area.")
+            self.unit_hint.setText(tr("Exit to throat area."))
 
     def run(self) -> None:
         try:
@@ -144,7 +145,7 @@ class SweepView(QWidget):
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)
-        self.workspace.message.emit(f"Sweep failed: {message}")
+        self.workspace.message.emit(tr("Sweep failed: {message}", message=message))
 
     def _done(self, result) -> None:
         self.run_button.setEnabled(True)
@@ -169,12 +170,12 @@ class SweepView(QWidget):
         p = theme.current()
         r = self._result
         x = self._x()
-        label = SWEEP_PARAMETERS[r.parameter] + (
+        label = core_text(SWEEP_PARAMETERS[r.parameter]) + (
             f"  [{UNITS.unit(Quantity.PRESSURE)}]" if r.parameter == "chamber_pressure" else ""
         )
         axes = figure.subplots(2, 2, sharex=True).ravel()
-        axes[0].plot(x, r.isp_vacuum, color=p.signal, label="vacuum")
-        axes[0].plot(x, r.isp_sea_level, color=p.series[1], label="sea level")
+        axes[0].plot(x, r.isp_vacuum, color=p.signal, label=tr("vacuum"))
+        axes[0].plot(x, r.isp_sea_level, color=p.series[1], label=tr("sea level"))
         axes[0].set_ylabel("Isp  [s]")
         axes[0].legend()
         axes[1].plot(
@@ -186,51 +187,53 @@ class SweepView(QWidget):
         axes[2].plot(x, [UNITS.show(c, Quantity.VELOCITY) for c in r.c_star], color=p.series[1])
         axes[2].set_ylabel(f"c*  [{UNITS.unit(Quantity.VELOCITY)}]")
         axes[3].plot(x, r.molecular_weight, color=p.series[3])
-        axes[3].set_ylabel("Molar mass  [g/mol]")
+        axes[3].set_ylabel(tr("Molar mass  [g/mol]"))
         best = int(np.nanargmax(r.isp_vacuum))
         for ax in axes:
             ax.axvline(x[best], color=p.line_strong, linewidth=0.8, linestyle=(0, (3, 3)))
         for ax in axes[2:]:
             ax.set_xlabel(label)
-        axes[0].set_title(f"Peak vacuum Isp {r.isp_vacuum[best]:.1f} s at {fmt(x[best])}")
+        axes[0].set_title(
+            tr("Peak vacuum Isp {isp:.1f} s at {value}", isp=r.isp_vacuum[best], value=fmt(x[best]))
+        )
 
 
 # Result rows of the optimisers: key -> (label, quantity or unit text)
 _OPTIMUM_ROWS: dict[str, tuple[str, Quantity | str]] = {
-    "area_ratio": ("Area ratio", ""),
-    "exit_mach": ("Exit Mach", ""),
-    "exit_pressure": ("Exit pressure", Quantity.PRESSURE),
-    "exit_to_ambient_pressure": ("Exit / ambient pressure", ""),
-    "thrust_coefficient_vacuum": ("Cf vacuum", ""),
-    "thrust_coefficient_low": ("Cf at the lower altitude", ""),
-    "isp_vacuum": ("Isp vacuum", "s"),
-    "isp_low": ("Isp at the lower altitude", "s"),
-    "chamber_pressure": ("Chamber pressure", Quantity.PRESSURE),
-    "mixture_ratio": ("O/F ratio", ""),
-    "chamber_temperature": ("Chamber temperature", Quantity.TEMPERATURE),
-    "throat_area": ("Throat area", Quantity.AREA),
-    "throat_diameter": ("Throat diameter", Quantity.LENGTH),
-    "estimated_isp": ("Isp vacuum", "s"),
+    "area_ratio": (tr("Area ratio"), ""),
+    "exit_mach": (tr("Exit Mach"), ""),
+    "exit_pressure": (tr("Exit pressure"), Quantity.PRESSURE),
+    "exit_to_ambient_pressure": (tr("Exit / ambient pressure"), ""),
+    "thrust_coefficient_vacuum": (tr("Cf vacuum"), ""),
+    "thrust_coefficient_low": (tr("Cf at the lower altitude"), ""),
+    "isp_vacuum": (tr("Isp vacuum"), "s"),
+    "isp_low": (tr("Isp at the lower altitude"), "s"),
+    "chamber_pressure": (tr("Chamber pressure"), Quantity.PRESSURE),
+    "mixture_ratio": (tr("O/F ratio"), ""),
+    "chamber_temperature": (tr("Chamber temperature"), Quantity.TEMPERATURE),
+    "throat_area": (tr("Throat area"), Quantity.AREA),
+    "throat_diameter": (tr("Throat diameter"), Quantity.LENGTH),
+    "estimated_isp": (tr("Isp vacuum"), "s"),
     "c_star": ("c*", Quantity.VELOCITY),
-    "thrust_coefficient": ("Cf vacuum", ""),
-    "gamma": ("Gamma, chamber", ""),
-    "mean_molecular_weight": ("Molar mass", "g/mol"),
-    "expansion_ratio": ("Area ratio", ""),
-    "propellant_fractions": ("Propellant share per stage", ""),
-    "propellant_masses": ("Propellant per stage", Quantity.MASS),
-    "total_delta_v": ("Total delta-v", Quantity.VELOCITY),
-    "kickoff_altitude": ("Kick altitude", Quantity.LENGTH),
-    "kickoff_angle": ("Kick angle", "deg"),
-    "pitch_rate_deg_s": ("Pitch rate", "deg/s"),
-    "final_altitude": ("Burnout altitude", Quantity.LENGTH),
-    "final_velocity": ("Burnout speed", Quantity.VELOCITY),
-    "final_horizontal_velocity": ("Horizontal speed", Quantity.VELOCITY),
-    "final_vertical_velocity": ("Vertical speed", Quantity.VELOCITY),
-    "final_flight_path_angle_deg": ("Flight path angle", "deg"),
-    "downrange": ("Downrange", Quantity.LENGTH),
-    "max_dynamic_pressure": ("Max dynamic pressure", Quantity.PRESSURE),
-    "max_acceleration_g": ("Max acceleration", "g"),
-    "burn_time": ("Burn time", "s"),
+    "thrust_coefficient": (tr("Cf vacuum"), ""),
+    "gamma": (tr("Gamma, chamber"), ""),
+    "mean_molecular_weight": (tr("Molar mass"), "g/mol"),
+    "expansion_ratio": (tr("Area ratio"), ""),
+    "propellant_fractions": (tr("Propellant share per stage"), ""),
+    "propellant_masses": (tr("Propellant per stage"), Quantity.MASS),
+    "total_delta_v": (tr("Total delta-v"), Quantity.VELOCITY),
+    "kickoff_altitude": (tr("Kick altitude"), Quantity.LENGTH),
+    "kickoff_angle": (tr("Kick angle"), "deg"),
+    "pitch_rate_deg_s": (tr("Pitch rate"), "deg/s"),
+    "final_altitude": (tr("Burnout altitude"), Quantity.LENGTH),
+    "final_velocity": (tr("Burnout speed"), Quantity.VELOCITY),
+    "final_horizontal_velocity": (tr("Horizontal speed"), Quantity.VELOCITY),
+    "final_vertical_velocity": (tr("Vertical speed"), Quantity.VELOCITY),
+    "final_flight_path_angle_deg": (tr("Flight path angle"), "deg"),
+    "downrange": (tr("Downrange"), Quantity.LENGTH),
+    "max_dynamic_pressure": (tr("Max dynamic pressure"), Quantity.PRESSURE),
+    "max_acceleration_g": (tr("Max acceleration"), "g"),
+    "burn_time": (tr("Burn time"), "s"),
 }
 
 
@@ -272,13 +275,13 @@ class OptimizeView(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         selector = Form()
         self.problem = selector.add(
-            "Problem",
+            tr("Problem"),
             Choice(
                 [
-                    ("Nozzle area ratio", "nozzle"),
-                    ("Engine design point", "engine"),
-                    ("Stage propellant split", "stages"),
-                    ("Gravity-turn ascent", "ascent"),
+                    (tr("Nozzle area ratio"), "nozzle"),
+                    (tr("Engine design point"), "engine"),
+                    (tr("Stage propellant split"), "stages"),
+                    (tr("Gravity-turn ascent"), "ascent"),
                 ]
             ),
         )
@@ -289,7 +292,7 @@ class OptimizeView(QWidget):
         self.forms.addWidget(_side(self._stage_form()))
         self.forms.addWidget(_side(self._ascent_form()))
         left_layout.addWidget(self.forms, 1)
-        self.run_button = primary_button("Optimise", "run")
+        self.run_button = primary_button(tr("Optimise"), "run")
         self.run_button.clicked.connect(self.run)
         holder = QWidget()
         holder_layout = QVBoxLayout(holder)
@@ -306,10 +309,10 @@ class OptimizeView(QWidget):
         self.message = caption("")
         right_layout.addWidget(self.message)
         self.message.setWordWrap(True)
-        self.table = ResultTable(["Quantity", "Value"])
+        self.table = ResultTable([tr("Quantity"), tr("Value")])
         self.table.setMaximumHeight(300)
         right_layout.addWidget(self.table)
-        self.plot = PlotCanvas(self._render, None, "Pick a problem and optimise.")
+        self.plot = PlotCanvas(self._render, None, tr("Pick a problem and optimise."))
         right_layout.addWidget(self.plot, 1)
         layout.addWidget(right, 1)
         UNITS.changed.connect(lambda _system: self._show_rows())
@@ -321,19 +324,21 @@ class OptimizeView(QWidget):
     def _nozzle_form(self) -> QWidget:
         form = Form()
         self.n_weight = form.add(
-            "Vacuum weight",
+            tr("Vacuum weight"),
             NumberField(0.7, 0.0, 1.0, decimals=2, step=0.05),
-            "Share of the objective given to vacuum Cf",
+            tr("Share of the objective given to vacuum Cf"),
         )
         self.n_alt = form.add(
-            "Lower operating altitude",
+            tr("Lower operating altitude"),
             NumberField(0.0, 0.0, 60_000.0, Quantity.LENGTH, decimals=0, step=500.0),
         )
         form.span(
             hint(
-                "Maximises a weighted thrust coefficient between vacuum and the lower "
-                "altitude with the Engine page's model: same chamber, frozen nozzle "
-                "and efficiencies, a new area ratio."
+                tr(
+                    "Maximises a weighted thrust coefficient between vacuum and the lower "
+                    "altitude with the Engine page's model: same chamber, frozen nozzle "
+                    "and efficiencies, a new area ratio."
+                )
             )
         )
         return form
@@ -341,7 +346,7 @@ class OptimizeView(QWidget):
     def _engine_form(self) -> QWidget:
         form = Form()
         self.e_pair = form.add(
-            "Propellants",
+            tr("Propellants"),
             Choice(
                 [
                     (f"{fuel} / {oxidizer}", (fuel, oxidizer))
@@ -357,25 +362,27 @@ class OptimizeView(QWidget):
             ),
         )
         self.e_thrust = form.add(
-            "Target thrust", NumberField(1e6, 1e2, 1e8, Quantity.FORCE, decimals=1, step=1e4)
+            tr("Target thrust"), NumberField(1e6, 1e2, 1e8, Quantity.FORCE, decimals=1, step=1e4)
         )
         self.e_isp = form.add(
-            "Target vacuum Isp",
+            tr("Target vacuum Isp"),
             NumberField(340.0, 150.0, 480.0, decimals=1, step=1.0, suffix="s"),
         )
         self.e_pc_lo = form.add(
-            "Pc from", NumberField(50e5, 5e5, 4e7, Quantity.PRESSURE, decimals=1, step=5e5)
+            tr("Pc from"), NumberField(50e5, 5e5, 4e7, Quantity.PRESSURE, decimals=1, step=5e5)
         )
         self.e_pc_hi = form.add(
-            "Pc to", NumberField(250e5, 5e5, 4e7, Quantity.PRESSURE, decimals=1, step=5e5)
+            tr("Pc to"), NumberField(250e5, 5e5, 4e7, Quantity.PRESSURE, decimals=1, step=5e5)
         )
-        self.e_of_lo = form.add("O/F from", NumberField(2.4, 0.3, 20.0, decimals=2, step=0.1))
-        self.e_of_hi = form.add("O/F to", NumberField(3.8, 0.3, 20.0, decimals=2, step=0.1))
-        self.e_eps = form.add("Area ratio", NumberField(40.0, 2.0, 300.0, decimals=1, step=1.0))
+        self.e_of_lo = form.add(tr("O/F from"), NumberField(2.4, 0.3, 20.0, decimals=2, step=0.1))
+        self.e_of_hi = form.add(tr("O/F to"), NumberField(3.8, 0.3, 20.0, decimals=2, step=0.1))
+        self.e_eps = form.add(tr("Area ratio"), NumberField(40.0, 2.0, 300.0, decimals=1, step=1.0))
         form.span(
             hint(
-                "Finds the lowest chamber pressure and the O/F that give the vacuum Isp; "
-                "the thrust then sets the throat. Ideal engine, efficiencies of one."
+                tr(
+                    "Finds the lowest chamber pressure and the O/F that give the vacuum Isp; "
+                    "the thrust then sets the throat. Ideal engine, efficiencies of one."
+                )
             )
         )
         return form
@@ -383,50 +390,56 @@ class OptimizeView(QWidget):
     def _stage_form(self) -> QWidget:
         form = Form()
         self.s_total = form.add(
-            "Total propellant",
+            tr("Total propellant"),
             NumberField(400_000.0, 100.0, 5e6, Quantity.MASS, decimals=0, step=1000.0),
         )
         self.s_payload = form.add(
-            "Payload", NumberField(10_000.0, 1.0, 2e5, Quantity.MASS, decimals=0, step=500.0)
+            tr("Payload"), NumberField(10_000.0, 1.0, 2e5, Quantity.MASS, decimals=0, step=500.0)
         )
-        self.s_isps = form.add("Isp per stage", QLineEdit("311, 348"))
-        self.s_structure = form.add("Dry fraction per stage", QLineEdit("0.06, 0.08"))
+        self.s_isps = form.add(tr("Isp per stage"), QLineEdit("311, 348"))
+        self.s_structure = form.add(tr("Dry fraction per stage"), QLineEdit("0.06, 0.08"))
         form.span(
-            hint("Comma-separated, bottom stage first. Dry fraction is dry mass over stage mass.")
+            hint(
+                tr("Comma-separated, bottom stage first. Dry fraction is dry mass over stage mass.")
+            )
         )
         return form
 
     def _ascent_form(self) -> QWidget:
         form = Form()
         self.a_mass = form.add(
-            "Liftoff mass", NumberField(30_000.0, 10.0, 5e6, Quantity.MASS, decimals=0, step=1000.0)
+            tr("Liftoff mass"),
+            NumberField(30_000.0, 10.0, 5e6, Quantity.MASS, decimals=0, step=1000.0),
         )
         self.a_propellant = form.add(
-            "Propellant", NumberField(24_000.0, 1.0, 5e6, Quantity.MASS, decimals=0, step=1000.0)
+            tr("Propellant"),
+            NumberField(24_000.0, 1.0, 5e6, Quantity.MASS, decimals=0, step=1000.0),
         )
         self.a_thrust = form.add(
-            "Thrust", NumberField(500e3, 1e2, 1e8, Quantity.FORCE, decimals=1, step=1e4)
+            tr("Thrust"), NumberField(500e3, 1e2, 1e8, Quantity.FORCE, decimals=1, step=1e4)
         )
         self.a_isp = form.add(
             "Isp", NumberField(300.0, 100.0, 480.0, decimals=1, step=1.0, suffix="s")
         )
         self.a_target = form.add(
-            "Burnout altitude",
+            tr("Burnout altitude"),
             NumberField(95_000.0, 1000.0, 1e6, Quantity.LENGTH, decimals=0, step=5000.0),
         )
         self.a_fpa = form.add(
-            "Burnout flight path angle",
+            tr("Burnout flight path angle"),
             NumberField(20.0, 0.0, 89.0, decimals=1, step=1.0, suffix="deg"),
-            "Angle of the velocity above the horizon when the propellant runs out",
+            tr("Angle of the velocity above the horizon when the propellant runs out"),
         )
         self.a_qmax = form.add(
-            "Dynamic pressure limit",
+            tr("Dynamic pressure limit"),
             NumberField(50_000.0, 1000.0, 2e5, Quantity.PRESSURE, decimals=3, step=1000.0),
         )
         form.span(
             hint(
-                "Planar point-mass ascent at constant thrust, no drag. Searches kick "
-                "altitude, kick angle and pitch rate; burnout speed follows from the vehicle."
+                tr(
+                    "Planar point-mass ascent at constant thrust, no drag. Searches kick "
+                    "altitude, kick angle and pitch rate; burnout speed follows from the vehicle."
+                )
             )
         )
         return form
@@ -437,10 +450,12 @@ class OptimizeView(QWidget):
         try:
             if problem == "nozzle":
                 if ws.result is None:
-                    raise ValueError("Run the engine first; the nozzle is sized for that chamber")
+                    raise ValueError(
+                        tr("Run the engine first; the nozzle is sized for that chamber")
+                    )
                 if not ws.engine_is_current():
                     raise ValueError(
-                        "The engine inputs changed since the last run; run it again (F5)"
+                        tr("The engine inputs changed since the last run; run it again (F5)")
                     )
                 from ensim.core.mission import atmosphere_properties
 
@@ -467,7 +482,7 @@ class OptimizeView(QWidget):
                 structure = [float(v) for v in self.s_structure.text().split(",") if v.strip()]
                 if len(isps) != len(structure) or len(isps) < 2:
                     raise ValueError(
-                        "Give one Isp and one dry fraction per stage, at least two stages"
+                        tr("Give one Isp and one dry fraction per stage, at least two stages")
                     )
                 args = {
                     "total_propellant": self.s_total.value_si(),
@@ -479,7 +494,7 @@ class OptimizeView(QWidget):
                 work = lambda ctx: optimize_stage_mass_allocation(**args)  # noqa: E731
             else:
                 if self.a_propellant.value_si() >= self.a_mass.value_si():
-                    raise ValueError("Propellant must be less than the liftoff mass")
+                    raise ValueError(tr("Propellant must be less than the liftoff mass"))
                 constraints = TrajectoryConstraints(
                     target_altitude=self.a_target.value_si(),
                     target_velocity=None,
@@ -501,7 +516,7 @@ class OptimizeView(QWidget):
             self.message.setText(str(error))
             return
         self.run_button.setEnabled(False)
-        self.message.setText("Optimising…")
+        self.message.setText(tr("Optimising…"))
         self.workspace.tasks.submit(
             f"optimise-{problem}",
             work,
@@ -512,11 +527,11 @@ class OptimizeView(QWidget):
 
     def _cancelled(self) -> None:
         self.run_button.setEnabled(True)
-        self.message.setText("Cancelled.")
+        self.message.setText(tr("Cancelled."))
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)
-        self.message.setText(f"Failed: {message}")
+        self.message.setText(tr("Failed: {message}", message=message))
 
     def _done(self, result) -> None:
         self.run_button.setEnabled(True)
@@ -530,9 +545,9 @@ class OptimizeView(QWidget):
         history = np.asarray(self._result.convergence_history, dtype=float)
         ax = figure.add_subplot(111)
         ax.plot(np.arange(1, len(history) + 1), history, color=p.signal, marker="o", markersize=2)
-        ax.set_xlabel("Evaluation")
-        ax.set_ylabel("Objective")
-        ax.set_title("Convergence")
+        ax.set_xlabel(tr("Evaluation"))
+        ax.set_ylabel(tr("Objective"))
+        ax.set_title(tr("Convergence"))
 
 
 class UncertaintyView(QWidget):
@@ -551,48 +566,50 @@ class UncertaintyView(QWidget):
                 label, NumberField(100 * value, 0.0, 100 * limit, decimals=2, step=0.25, suffix="%")
             )
 
-        self.pc_sigma = scatter("Chamber pressure 1-sigma", 0.02, 0.15)
-        self.at_sigma = scatter("Throat area 1-sigma", 0.01, 0.3)
-        self.of_sigma = scatter("O/F ratio 1-sigma", 0.01, 0.15)
-        self.cstar_sigma = scatter("c* efficiency 1-sigma", 0.005, 0.1)
-        self.cf_sigma = scatter("Cf efficiency 1-sigma", 0.005, 0.1)
+        self.pc_sigma = scatter(tr("Chamber pressure 1-sigma"), 0.02, 0.15)
+        self.at_sigma = scatter(tr("Throat area 1-sigma"), 0.01, 0.3)
+        self.of_sigma = scatter(tr("O/F ratio 1-sigma"), 0.01, 0.15)
+        self.cstar_sigma = scatter(tr("c* efficiency 1-sigma"), 0.005, 0.1)
+        self.cf_sigma = scatter(tr("Cf efficiency 1-sigma"), 0.005, 0.1)
         self.samples = QSpinBox()
         self.samples.setRange(100, 200_000)
         self.samples.setValue(5000)
-        form.add("Samples", self.samples)
+        form.add(tr("Samples"), self.samples)
         self.threshold = form.add(
-            "Minimum thrust",
+            tr("Minimum thrust"),
             NumberField(0.0, 0.0, 1e9, Quantity.FORCE, decimals=1),
-            "Reliability = share of samples above this; 0 to skip",
+            tr("Reliability = share of samples above this; 0 to skip"),
         )
         self.seed = QSpinBox()
         self.seed.setRange(0, 999_999)
         self.seed.setValue(7)
-        form.add("Seed", self.seed)
-        self.run_button = primary_button("Propagate", "run")
+        form.add(tr("Seed"), self.seed)
+        self.run_button = primary_button(tr("Propagate"), "run")
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
         form.span(
             hint(
-                "Same model as the Engine page, at its ambient pressure. "
-                "The inputs scatter independently around the last engine run."
+                tr(
+                    "Same model as the Engine page, at its ambient pressure. "
+                    "The inputs scatter independently around the last engine run."
+                )
             )
         )
         layout.addWidget(_side(form))
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        self.m_thrust = Metric("Thrust mean", Quantity.FORCE)
-        self.m_thrust_sd = Metric("Thrust 1-sigma", Quantity.FORCE)
-        self.m_isp = Metric("Isp mean", unit="s")
-        self.m_isp_sd = Metric("Isp 1-sigma", unit="s", digits=3)
-        self.m_rel = Metric("Reliability", unit="", digits=4)
+        self.m_thrust = Metric(tr("Thrust mean"), Quantity.FORCE)
+        self.m_thrust_sd = Metric(tr("Thrust 1-sigma"), Quantity.FORCE)
+        self.m_isp = Metric(tr("Isp mean"), unit="s")
+        self.m_isp_sd = Metric(tr("Isp 1-sigma"), unit="s", digits=3)
+        self.m_rel = Metric(tr("Reliability"), unit="", digits=4)
         right_layout.addWidget(
             metric_row(self.m_thrust, self.m_thrust_sd, self.m_isp, self.m_isp_sd, self.m_rel)
         )
         self.note = caption("")
         right_layout.addWidget(self.note)
-        self.plot = PlotCanvas(self._render, self._data, "Run the engine, then propagate.")
+        self.plot = PlotCanvas(self._render, self._data, tr("Run the engine, then propagate."))
         right_layout.addWidget(self.plot, 1)
         layout.addWidget(right, 1)
         UNITS.changed.connect(lambda _system: self._show_note())
@@ -602,7 +619,7 @@ class UncertaintyView(QWidget):
         if r is None:
             return
         if r.inputs.throat_area is None:
-            self.workspace.message.emit("Uncertainty propagation needs a throat area")
+            self.workspace.message.emit(tr("Uncertainty propagation needs a throat area"))
             return
         engine_inputs = r.inputs
         uncertainty = EngineUncertainty(
@@ -633,11 +650,13 @@ class UncertaintyView(QWidget):
 
     def _cancelled(self) -> None:
         self.run_button.setEnabled(True)
-        self.workspace.message.emit("Uncertainty propagation cancelled")
+        self.workspace.message.emit(tr("Uncertainty propagation cancelled"))
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)
-        self.workspace.message.emit(f"Uncertainty propagation failed: {message}")
+        self.workspace.message.emit(
+            tr("Uncertainty propagation failed: {message}", message=message)
+        )
 
     def _done(self, result) -> None:
         self.run_button.setEnabled(True)
@@ -655,10 +674,16 @@ class UncertaintyView(QWidget):
         if result is None:
             return
         self.note.setText(
-            f"Nominal {fmt(UNITS.show(result.nominal_thrust, Quantity.FORCE))} "
-            f"{UNITS.unit(Quantity.FORCE)}, {result.nominal_isp:.1f} s"
-            f"  ·  {result.engine_solves} engine solutions, "
-            f"interpolation within {max(result.surface_error, 1e-6) * 100:.1g} %"
+            tr(
+                "Nominal {thrust} {unit}, {isp:.1f} s"
+                "  ·  {solves} engine solutions, "
+                "interpolation within {error:.1g} %",
+                thrust=fmt(UNITS.show(result.nominal_thrust, Quantity.FORCE)),
+                unit=UNITS.unit(Quantity.FORCE),
+                isp=result.nominal_isp,
+                solves=result.engine_solves,
+                error=max(result.surface_error, 1e-6) * 100,
+            )
         )
 
     def _data(self):
@@ -679,11 +704,11 @@ class UncertaintyView(QWidget):
             color=p.signal,
             alpha=0.85,
         )
-        ax1.set_xlabel(f"Thrust  [{UNITS.unit(Quantity.FORCE)}]")
-        ax1.set_ylabel("Samples")
+        ax1.set_xlabel(tr("Thrust  [{unit}]", unit=UNITS.unit(Quantity.FORCE)))
+        ax1.set_ylabel(tr("Samples"))
         ax2.hist(r.isp_distribution, bins=50, color=p.series[1], alpha=0.85)
         ax2.set_xlabel("Isp  [s]")
-        ax1.set_title(f"{r.n_samples} samples")
+        ax1.set_title(tr("{count} samples", count=r.n_samples))
 
 
 class MocView(QWidget):
@@ -696,29 +721,31 @@ class MocView(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         form = Form()
-        self.mach = form.add("Exit Mach", NumberField(3.0, 1.1, 8.0, decimals=3, step=0.1))
-        self.gamma = form.add("Gamma", NumberField(1.2, 1.05, 1.67, decimals=4, step=0.01))
+        self.mach = form.add(tr("Exit Mach"), NumberField(3.0, 1.1, 8.0, decimals=3, step=0.1))
+        self.gamma = form.add(tr("Gamma"), NumberField(1.2, 1.05, 1.67, decimals=4, step=0.01))
         self.lines = QSpinBox()
         self.lines.setRange(4, 120)
         self.lines.setValue(30)
-        form.add("Characteristics", self.lines)
-        self.from_engine = QPushButton("Use engine exit Mach and gamma")
+        form.add(tr("Characteristics"), self.lines)
+        self.from_engine = QPushButton(tr("Use engine exit Mach and gamma"))
         self.from_engine.clicked.connect(self._from_engine)
         form.span(self.from_engine)
-        self.run_button = primary_button("Generate contour", "run")
+        self.run_button = primary_button(tr("Generate contour"), "run")
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
-        export_csv = QPushButton("Export contour CSV…")
-        export_vtk = QPushButton("Export mesh VTK…")
+        export_csv = QPushButton(tr("Export contour CSV…"))
+        export_vtk = QPushButton(tr("Export mesh VTK…"))
         export_csv.clicked.connect(self._export_csv)
         export_vtk.clicked.connect(self._export_vtk)
         form.span(export_csv)
         form.span(export_vtk)
         form.span(
-            hint("Planar, inviscid, calorically perfect, sharp throat. Not an axisymmetric bell.")
+            hint(
+                tr("Planar, inviscid, calorically perfect, sharp throat. Not an axisymmetric bell.")
+            )
         )
         layout.addWidget(_side(form))
-        self.plot = PlotCanvas(self._render, self._data, "Generate a contour.")
+        self.plot = PlotCanvas(self._render, self._data, tr("Generate a contour."))
         layout.addWidget(self.plot, 1)
 
     def _from_engine(self) -> None:
@@ -742,7 +769,7 @@ class MocView(QWidget):
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)
-        self.workspace.message.emit(f"MOC failed: {message}")
+        self.workspace.message.emit(tr("MOC failed: {message}", message=message))
 
     def _done(self, outcome) -> None:
         self.run_button.setEnabled(True)
@@ -777,17 +804,22 @@ class MocView(QWidget):
         ax.plot(c.x, c.y, color=p.signal, linewidth=1.6)
         ax.plot(c.x, -c.y, color=p.signal, linewidth=1.6)
         ax.set_aspect("equal", adjustable="datalim")
-        ax.set_xlabel("x / throat half-height")
-        ax.set_ylabel("y / throat half-height")
+        ax.set_xlabel(tr("x / throat half-height"))
+        ax.set_ylabel(tr("y / throat half-height"))
         ax.set_title(
-            f"Exit Mach {c.M_exit:.2f}, length {c.length:.2f}, area ratio {c.exit_radius / c.throat_radius:.2f}"
+            tr(
+                "Exit Mach {mach:.2f}, length {length:.2f}, area ratio {ratio:.2f}",
+                mach=c.M_exit,
+                length=c.length,
+                ratio=c.exit_radius / c.throat_radius,
+            )
         )
 
     def _export_csv(self) -> None:
         if self._contour is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export contour", "moc_contour.csv", "CSV (*.csv)"
+            self, tr("Export contour"), "moc_contour.csv", "CSV (*.csv)"
         )
         if path:
             export_contour_csv(self._contour, path)
@@ -795,7 +827,9 @@ class MocView(QWidget):
     def _export_vtk(self) -> None:
         if self._mesh is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export mesh", "moc_mesh.vtk", "VTK (*.vtk)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("Export mesh"), "moc_mesh.vtk", "VTK (*.vtk)"
+        )
         if path:
             export_mesh_vtk(self._mesh, path)
 
@@ -811,10 +845,10 @@ class CompareView(QWidget):
         layout.setContentsMargins(18, 12, 18, 12)
         bar = QHBoxLayout()
         self.label = QLineEdit()
-        self.label.setPlaceholderText("Label for the current engine result")
-        pin = QPushButton("Pin current result")
+        self.label.setPlaceholderText(tr("Label for the current engine result"))
+        pin = QPushButton(tr("Pin current result"))
         pin.clicked.connect(self.pin)
-        clear = QPushButton("Clear")
+        clear = QPushButton(tr("Clear"))
         clear.clicked.connect(self.clear)
         bar.addWidget(self.label, 1)
         bar.addWidget(pin)
@@ -825,22 +859,22 @@ class CompareView(QWidget):
         UNITS.changed.connect(lambda _system: self._refresh())
         layout.addWidget(self.table)
         self.plot = PlotCanvas(
-            self._render, None, "Pin two or more engine results to compare them."
+            self._render, None, tr("Pin two or more engine results to compare them.")
         )
         layout.addWidget(self.plot, 1)
 
     @staticmethod
     def _headers() -> list[str]:
         return [
-            "Label",
-            "Propellants",
+            tr("Label"),
+            tr("Propellants"),
             "O/F",
             f"Pc  [{UNITS.unit(Quantity.PRESSURE)}]",
-            "Area ratio",
+            tr("Area ratio"),
             f"Tc  [{UNITS.unit(Quantity.TEMPERATURE)}]",
             f"c*  [{UNITS.unit(Quantity.VELOCITY)}]",
-            "Isp vac  [s]",
-            "Isp SL  [s]",
+            tr("Isp vac  [s]"),
+            tr("Isp SL  [s]"),
         ]
 
     def pin(self) -> None:
@@ -849,7 +883,9 @@ class CompareView(QWidget):
         except ValueError as error:
             self.workspace.message.emit(str(error))
             return
-        snap["label"] = self.label.text().strip() or f"Result {len(self._pins) + 1}"
+        snap["label"] = self.label.text().strip() or tr(
+            "Result {number}", number=len(self._pins) + 1
+        )
         self._pins.append(snap)
         self.label.clear()
         self._refresh()
@@ -864,8 +900,8 @@ class CompareView(QWidget):
             i = s["inputs"]
             rows.append([
                 s["label"],
-                f"{i['fuel']}/{i['oxidizer']}"
-                + (", shifting" if i.get("nozzle_flow") == "shifting" else ""),
+                tr("{pair}, shifting", pair=f"{i['fuel']}/{i['oxidizer']}")
+                if i.get("nozzle_flow") == "shifting" else f"{i['fuel']}/{i['oxidizer']}",
                 float(i["of_ratio"]),
                 UNITS.show(i["chamber_pressure"], Quantity.PRESSURE), float(i["expansion_ratio"]),
                 UNITS.show(s["chamber_temperature"], Quantity.TEMPERATURE),
@@ -883,8 +919,8 @@ class CompareView(QWidget):
         sl = [s["isp_sea_level"] or 0.0 for s in self._pins]
         ax = figure.add_subplot(111)
         index = np.arange(len(labels))
-        ax.bar(index - 0.18, vac, width=0.36, color=p.signal, label="vacuum")
-        ax.bar(index + 0.18, sl, width=0.36, color=p.series[1], label="sea level")
+        ax.bar(index - 0.18, vac, width=0.36, color=p.signal, label=tr("vacuum"))
+        ax.bar(index + 0.18, sl, width=0.36, color=p.series[1], label=tr("sea level"))
         ax.set_xticks(index, labels)
         ax.set_ylabel("Isp  [s]")
         ax.set_ylim(min(v for v in sl + vac if v > 0) * 0.85, max(vac) * 1.05)

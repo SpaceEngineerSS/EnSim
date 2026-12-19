@@ -21,6 +21,7 @@ from ensim.core.propellants import (
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
+from ..i18n import tr
 from ..units import UNITS, fmt
 from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, connect_all, hint
 from ..widgets.plot import PlotCanvas
@@ -37,11 +38,19 @@ def _propellant_items(keys, role: str) -> list[tuple[str, str, str]]:
     items = []
     for key in (*keys, *(p.key for p in custom_propellants(role))):
         p = PROPELLANTS[key]
-        state = f"liquid at {p.temperature:.1f} K" if p.phase == "liquid" else "vapour at 298 K"
+        if p.phase == "liquid":
+            state = tr("liquid at {temperature:.1f} K", temperature=p.temperature)
+        else:
+            state = tr("vapour at 298 K")
         if key not in BUILTIN:
-            state = f"{p.formula}, {p.molar_enthalpy / 1000.0:g} kJ/mol at {p.temperature:g} K"
+            state = tr(
+                "{formula}, {enthalpy:g} kJ/mol at {temperature:g} K",
+                formula=p.formula,
+                enthalpy=p.molar_enthalpy / 1000.0,
+                temperature=p.temperature,
+            )
         items.append((key, key, f"{p.name}, {state}"))
-    items.append(("Define…", _DEFINE, "A propellant of your own: formula and enthalpy"))
+    items.append((tr("Define…"), _DEFINE, tr("A propellant of your own: formula and enthalpy")))
     return items
 
 
@@ -51,88 +60,92 @@ def _hardware_unit() -> str:
 
 
 class EngineSection(Section):
-    title = "Engine"
+    title = tr("Engine")
     icon_name = "engine"
-    run_label = "Run engine"
+    run_label = tr("Run engine")
 
     def build(self) -> None:
         self._loading = False
         form = Form()
 
-        self.preset = Choice([("Custom", None)] + [(name, name) for name in ENGINE_PRESETS])
-        form.add("Preset", self.preset)
+        self.preset = Choice([(tr("Custom"), None)] + [(name, name) for name in ENGINE_PRESETS])
+        form.add(tr("Preset"), self.preset)
         self.preset.currentIndexChanged.connect(self._apply_preset)
 
-        form.heading("Propellants")
-        self.fuel = form.add("Fuel", Choice(_propellant_items(FUELS, "fuel")))
-        self.oxidizer = form.add("Oxidizer", Choice(_propellant_items(OXIDIZERS, "oxidizer")))
+        form.heading(tr("Propellants"))
+        self.fuel = form.add(tr("Fuel"), Choice(_propellant_items(FUELS, "fuel")))
+        self.oxidizer = form.add(tr("Oxidizer"), Choice(_propellant_items(OXIDIZERS, "oxidizer")))
         self.fuel.activated.connect(lambda _i: self._propellant_picked("fuel"))
         self.oxidizer.activated.connect(lambda _i: self._propellant_picked("oxidizer"))
         self.of_ratio = form.add(
-            "O/F (mass)",
+            tr("O/F (mass)"),
             NumberField(2.6, 0.2, 30.0, decimals=3, step=0.1),
-            "Oxidizer-to-fuel mass ratio",
+            tr("Oxidizer-to-fuel mass ratio"),
         )
 
-        form.heading("Chamber")
+        form.heading(tr("Chamber"))
         self.pc = form.add(
-            "Chamber pressure",
+            tr("Chamber pressure"),
             NumberField(70e5, 2e5, 5e7, Quantity.PRESSURE, decimals=2, step=5e5),
         )
         self.throat = form.add(
-            "Throat area",
+            tr("Throat area"),
             NumberField(1e-2, 1e-6, 1.0, Quantity.AREA, decimals=3, step=1e-4),
-            "Sets thrust and mass flow; Isp does not depend on it",
+            tr("Sets thrust and mass flow; Isp does not depend on it"),
         )
         self.contraction = form.add(
-            "Contraction ratio",
+            tr("Contraction ratio"),
             NumberField(4.0, 1.5, 12.0, decimals=2, step=0.5),
-            "Chamber to throat area",
+            tr("Chamber to throat area"),
         )
         self.l_star = form.add(
             "L*",
             NumberField(1.0, 0.2, 5.0, Quantity.LENGTH, decimals=2, step=0.05),
-            "Characteristic length: chamber volume over throat area",
+            tr("Characteristic length: chamber volume over throat area"),
         )
 
-        form.heading("Nozzle")
+        form.heading(tr("Nozzle"))
         self.eps = form.add(
-            "Area ratio", NumberField(25.0, 1.5, 400.0, decimals=1, step=1.0), "Exit to throat area"
+            tr("Area ratio"),
+            NumberField(25.0, 1.5, 400.0, decimals=1, step=1.0),
+            tr("Exit to throat area"),
         )
         self.pa = form.add(
-            "Ambient pressure",
+            tr("Ambient pressure"),
             NumberField(0.0, 0.0, 2e5, Quantity.PRESSURE, decimals=3, step=1e4),
-            "Back pressure for the 'operating' column; vacuum and sea level are always shown",
+            tr("Back pressure for the 'operating' column; vacuum and sea level are always shown"),
         )
         self.nozzle_flow = form.add(
-            "Expansion",
+            tr("Expansion"),
             Choice(
                 [
                     (
-                        "Frozen",
+                        tr("Frozen"),
                         "frozen",
-                        "The chamber composition is kept down the nozzle: the lower bound",
+                        tr("The chamber composition is kept down the nozzle: the lower bound"),
                     ),
                     (
-                        "Shifting",
+                        tr("Shifting"),
                         "shifting",
-                        "Chemical equilibrium at every station: the upper bound",
+                        tr("Chemical equilibrium at every station: the upper bound"),
                     ),
                 ]
             ),
-            "How the gas composition behaves in the nozzle; a real engine lies between the two",
+            tr("How the gas composition behaves in the nozzle; a real engine lies between the two"),
         )
         self.alpha = form.add(
-            "Divergence half-angle",
+            tr("Divergence half-angle"),
             NumberField(15.0, 0.0, 30.0, decimals=1, step=1.0, suffix="deg"),
-            "Conical divergence loss (1 + cos a) / 2 on the momentum thrust",
+            tr("Conical divergence loss (1 + cos a) / 2 on the momentum thrust"),
         )
 
-        form.heading("Efficiency")
+        form.heading(tr("Efficiency"))
         self.eta_cstar = form.add(
-            "c* efficiency", NumberField(0.97, 0.7, 1.0, decimals=3, step=0.005)
+            tr("c* efficiency"), NumberField(0.97, 0.7, 1.0, decimals=3, step=0.005)
         )
-        self.eta_cf = form.add("Cf efficiency", NumberField(0.98, 0.7, 1.0, decimals=3, step=0.005))
+        self.eta_cf = form.add(
+            tr("Cf efficiency"), NumberField(0.98, 0.7, 1.0, decimals=3, step=0.005)
+        )
 
         self._fields = [
             self.fuel, self.oxidizer, self.of_ratio, self.pc, self.throat, self.contraction,
@@ -150,12 +163,12 @@ class EngineSection(Section):
     # views
 
     def _build_views(self) -> QWidget:
-        self.m_isp_vac = Metric("Isp vacuum", unit="s")
-        self.m_isp_sl = Metric("Isp sea level", unit="s")
-        self.m_thrust = Metric("Thrust vacuum", Quantity.FORCE)
+        self.m_isp_vac = Metric(tr("Isp vacuum"), unit="s")
+        self.m_isp_sl = Metric(tr("Isp sea level"), unit="s")
+        self.m_thrust = Metric(tr("Thrust vacuum"), Quantity.FORCE)
         self.m_cstar = Metric("c*", Quantity.VELOCITY)
-        self.m_tc = Metric("Chamber temperature", Quantity.TEMPERATURE)
-        self.m_mdot = Metric("Mass flow", Quantity.MASS_FLOW)
+        self.m_tc = Metric(tr("Chamber temperature"), Quantity.TEMPERATURE)
+        self.m_mdot = Metric(tr("Mass flow"), Quantity.MASS_FLOW)
 
         performance = QWidget()
         layout = QVBoxLayout(performance)
@@ -171,8 +184,8 @@ class EngineSection(Section):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(12, 0, 18, 12)
-        right_layout.addWidget(caption("Operating points"))
-        self.points = ResultTable(["", "Vacuum", "Sea level", "Operating"])
+        right_layout.addWidget(caption(tr("Operating points")))
+        self.points = ResultTable(["", tr("Vacuum"), tr("Sea level"), tr("Operating")])
         right_layout.addWidget(self.points, 1)
         self.regime = hint("")
         right_layout.addWidget(self.regime)
@@ -189,9 +202,9 @@ class EngineSection(Section):
         bar = QHBoxLayout()
         bar.setContentsMargins(18, 4, 18, 10)
         self.contour_info = caption("")
-        export = QPushButton("Export contour…")
+        export = QPushButton(tr("Export contour…"))
         export.clicked.connect(self._export_contour)
-        self.view3d_button = QPushButton("3D view")
+        self.view3d_button = QPushButton(tr("3D view"))
         self.view3d_button.clicked.connect(self._open_3d)
         bar.addWidget(self.contour_info, 1)
         bar.addWidget(self.view3d_button)
@@ -204,12 +217,12 @@ class EngineSection(Section):
         self.stability = lazy(self._make_stability)
 
         self.views = tabs(
-            ("Performance", performance),
-            ("Nozzle", nozzle),
-            ("Composition", self.composition_plot),
-            ("Altitude", self.altitude_plot),
-            ("Cooling", self.cooling),
-            ("Stability", self.stability),
+            (tr("Performance"), performance),
+            (tr("Nozzle"), nozzle),
+            (tr("Composition"), self.composition_plot),
+            (tr("Altitude"), self.altitude_plot),
+            (tr("Cooling"), self.cooling),
+            (tr("Stability"), self.stability),
         )
         return self.views
 
@@ -378,14 +391,14 @@ class EngineSection(Section):
 
         self.points.set_rows(
             [
-                ["Ambient  [" + UNITS.unit(Quantity.PRESSURE) + "]"]
+                [tr("Ambient  [{unit}]", unit=UNITS.unit(Quantity.PRESSURE))]
                 + [fmt(UNITS.show(p, Quantity.PRESSURE)) for p in ambient],
                 row("Isp  [s]", lambda p: p.isp),
-                row("Thrust", lambda p: p.thrust, Quantity.FORCE),
+                row(tr("Thrust"), lambda p: p.thrust, Quantity.FORCE),
                 row("Cf", lambda p: p.c_f),
-                row("Exit pressure", lambda p: p.exit_pressure, Quantity.PRESSURE),
-                row("Exit velocity", lambda p: p.exit_velocity, Quantity.VELOCITY),
-                row("Exit Mach", lambda p: p.exit_mach),
+                row(tr("Exit pressure"), lambda p: p.exit_pressure, Quantity.PRESSURE),
+                row(tr("Exit velocity"), lambda p: p.exit_velocity, Quantity.VELOCITY),
+                row(tr("Exit Mach"), lambda p: p.exit_mach),
             ]
         )
         exit_pressure = result.vacuum.exit_pressure
@@ -395,19 +408,25 @@ class EngineSection(Section):
         ):
             self.regime.setObjectName("Warn")
             self.regime.setText(
-                "At the operating back pressure the nozzle is strongly over-expanded "
-                f"(pe/pa = {exit_pressure / result.inputs.ambient_pressure:.2f} < 0.4). "
-                "The flow would separate; the attached-flow thrust shown is optimistic."
+                tr(
+                    "At the operating back pressure the nozzle is strongly over-expanded "
+                    "(pe/pa = {ratio:.2f} < 0.4). "
+                    "The flow would separate; the attached-flow thrust shown is optimistic.",
+                    ratio=exit_pressure / result.inputs.ambient_pressure,
+                )
             )
         else:
             self.regime.setObjectName("Hint")
             self.regime.setText(
-                (
+                tr(
                     "Shifting equilibrium down the nozzle, the upper bound; "
-                    if result.inputs.nozzle_flow == "shifting"
-                    else "Composition frozen at the chamber, the lower bound; "
+                    "Isp includes the c*, Cf and divergence factors."
                 )
-                + "Isp includes the c*, Cf and divergence factors."
+                if result.inputs.nozzle_flow == "shifting"
+                else tr(
+                    "Composition frozen at the chamber, the lower bound; "
+                    "Isp includes the c*, Cf and divergence factors."
+                )
             )
         self.regime.style().polish(self.regime)
         run = self.workspace.run
@@ -419,8 +438,13 @@ class EngineSection(Section):
                 return f"{fmt(UNITS.show(metres, Quantity.LENGTH, unit))} {unit}"
 
             self.contour_info.setText(
-                f"Throat {size(2 * c.throat_radius)} dia.   Chamber {size(c.chamber_length)} "
-                f"long   Nozzle {size(c.nozzle_length)} long (80 % bell)"
+                tr(
+                    "Throat {throat} dia.   Chamber {chamber} long   Nozzle {nozzle} long "
+                    "(80 % bell)",
+                    throat=size(2 * c.throat_radius),
+                    chamber=size(c.chamber_length),
+                    nozzle=size(c.nozzle_length),
+                )
             )
         for plot in (
             self.profile_plot,
@@ -503,12 +527,14 @@ class EngineSection(Section):
         )
         axes[1].set_ylabel(f"T  [{UNITS.unit(Quantity.TEMPERATURE)}]")
         axes[2].plot(x, run.profile["mach"], color=p.series[2])
-        axes[2].set_ylabel("Mach")
-        axes[2].set_xlabel(f"Axial position from throat  [{unit}]")
+        axes[2].set_ylabel(tr("Mach"))
+        axes[2].set_xlabel(tr("Axial position from throat  [{unit}]", unit=unit))
         for ax in axes:
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
         shifting = self.workspace.result.inputs.nozzle_flow == "shifting"
-        axes[0].set_title("Shifting-equilibrium expansion" if shifting else "Frozen expansion")
+        axes[0].set_title(
+            tr("Shifting-equilibrium expansion") if shifting else tr("Frozen expansion")
+        )
 
     def _contour_data(self) -> dict[str, np.ndarray]:
         run = self.workspace.run
@@ -529,7 +555,7 @@ class EngineSection(Section):
         ax.set_aspect("equal", adjustable="datalim")
         ax.set_xlabel(f"x  [{unit}]")
         ax.set_ylabel(f"r  [{unit}]")
-        ax.set_title("Chamber and nozzle wall")
+        ax.set_title(tr("Chamber and nozzle wall"))
         ax.grid(False)
 
     def _composition_data(self) -> dict[str, np.ndarray]:
@@ -551,7 +577,7 @@ class EngineSection(Section):
         bars = ax.barh(names, values, color=p.series[1], height=0.6)
         bars[-1].set_color(p.signal)
         ax.set_xscale("log")
-        ax.set_xlabel("Mole fraction in the chamber")
+        ax.set_xlabel(tr("Mole fraction in the chamber"))
         ax.grid(axis="y", visible=False)
         for bar, value in zip(bars, values, strict=True):
             ax.text(
@@ -563,7 +589,7 @@ class EngineSection(Section):
                 color=p.muted,
                 family=theme.MONO,
             )
-        ax.set_title("Equilibrium composition, species above 1e-4")
+        ax.set_title(tr("Equilibrium composition, species above 1e-4"))
         result = self.workspace.result
         if result.inputs.nozzle_flow == "shifting":
             # Where each species ends up after recombining down the nozzle
@@ -578,7 +604,7 @@ class EngineSection(Section):
                 markersize=5,
                 markerfacecolor=p.bg,
                 markeredgecolor=p.text,
-                label="at the nozzle exit",
+                label=tr("at the nozzle exit"),
             )
             ax.legend(loc="lower right")
 
@@ -611,8 +637,8 @@ class EngineSection(Section):
         h_unit = "km" if UNITS.system == UnitSystem.SI else UNITS.unit(Quantity.LENGTH)
         ax1, ax2 = figure.subplots(1, 2, sharey=True)
         ax1.plot([UNITS.show(t, Quantity.FORCE) for t in thrust], hs, color=p.signal)
-        ax1.set_xlabel(f"Thrust  [{UNITS.unit(Quantity.FORCE)}]")
-        ax1.set_ylabel(f"Altitude  [{h_unit}]")
+        ax1.set_xlabel(tr("Thrust  [{unit}]", unit=UNITS.unit(Quantity.FORCE)))
+        ax1.set_ylabel(tr("Altitude  [{unit}]", unit=h_unit))
         ax2.plot(isp, hs, color=p.series[1])
         ax2.set_xlabel("Isp  [s]")
         separated = ratio < 0.4
@@ -623,7 +649,7 @@ class EngineSection(Section):
             ax1.text(
                 0.02,
                 0.02,
-                "pe/pa < 0.4: separation likely",
+                tr("pe/pa < 0.4: separation likely"),
                 transform=ax1.transAxes,
                 fontsize=8,
                 color=p.warn,
@@ -634,14 +660,14 @@ class EngineSection(Section):
         ax2.text(
             0.98,
             hs[matched],
-            " matched expansion",
+            tr(" matched expansion"),
             ha="right",
             va="bottom",
             fontsize=8,
             color=p.muted,
             transform=ax2.get_yaxis_transform(),
         )
-        ax1.set_title("US Standard Atmosphere 1976")
+        ax1.set_title(tr("US Standard Atmosphere 1976"))
 
     # nozzle exports
 
@@ -650,7 +676,10 @@ class EngineSection(Section):
         if run is None:
             return
         path, chosen = QFileDialog.getSaveFileName(
-            self, "Export contour", "contour.csv", "CSV (*.csv);;STL mesh (*.stl)"
+            self,
+            tr("Export contour"),
+            "contour.csv",
+            "CSV (*.csv);;" + tr("STL mesh (*.stl)"),
         )
         if not path:
             return
@@ -666,12 +695,12 @@ class EngineSection(Section):
                 header="x_m,radius_m,area_ratio",
                 comments="",
             )
-        self.workspace.message.emit(f"Contour written to {path}")
+        self.workspace.message.emit(tr("Contour written to {path}", path=path))
 
     def _open_3d(self) -> None:
         run = self.workspace.run
         if run is None:
-            self.workspace.message.emit("Run the engine first")
+            self.workspace.message.emit(tr("Run the engine first"))
             return
         from ..widgets.view3d import show_nozzle_3d
 

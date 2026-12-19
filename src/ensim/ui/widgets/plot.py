@@ -20,6 +20,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QLabel, QMenu, QVBoxLayout, QWidget
 
 from .. import theme
+from ..i18n import tr
 
 _fonts_registered = False
 
@@ -66,7 +67,7 @@ class PlotCanvas(QWidget):
         self,
         render: Renderer,
         data: DataSource | None = None,
-        placeholder: str = "Run the calculation to see this plot.",
+        placeholder: str = tr("Run the calculation to see this plot."),
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
@@ -261,20 +262,20 @@ class PlotCanvas(QWidget):
 
     def _menu(self, position) -> None:
         menu = QMenu(self)
-        menu.addAction("Save image…", self._save_image)
+        menu.addAction(tr("Save image…"), self._save_image)
         if self._data is not None and self._has_data:
-            menu.addAction("Export data as CSV…", self._save_data)
+            menu.addAction(tr("Export data as CSV…"), self._save_data)
         menu.exec(self._canvas.mapToGlobal(position))
 
     def _save_image(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save image", "plot.png", "PNG (*.png);;SVG (*.svg)"
+            self, tr("Save image"), "plot.png", "PNG (*.png);;SVG (*.svg)"
         )
         if path:
             self._figure.savefig(path, dpi=200)
 
     def _save_data(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Export data", "data.csv", "CSV (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export data"), "data.csv", "CSV (*.csv)")
         if not path:
             return
         columns = self._data()

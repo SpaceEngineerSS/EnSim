@@ -18,6 +18,7 @@ from ensim.core.instability import analyze_combustion_instability
 from ensim.utils.units import Quantity
 
 from .. import theme
+from ..i18n import core_text, tr
 from ..units import UNITS, fmt
 from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, hint, primary_button
 from ..widgets.plot import PlotCanvas
@@ -33,7 +34,7 @@ FUEL_COOLANT = {
 }
 
 # Written as on the Engine page
-COOLANT_LABELS = {CoolantType.RP1: "RP-1", CoolantType.WATER: "Water"}
+COOLANT_LABELS = {CoolantType.RP1: "RP-1", CoolantType.WATER: tr("Water")}
 
 
 class CoolingView(QWidget):
@@ -48,48 +49,52 @@ class CoolingView(QWidget):
 
         form = Form()
         self.coolant = form.add(
-            "Coolant",
+            tr("Coolant"),
             Choice([(COOLANT_LABELS.get(t, t.name), t) for t in COOLANT_DATABASE]),
-            "Defaults to the fuel when it is in the coolant table",
+            tr("Defaults to the fuel when it is in the coolant table"),
         )
         self.flow_fraction = form.add(
-            "Coolant flow",
-            NumberField(1.0, 0.05, 1.0, decimals=2, step=0.05, suffix="x fuel"),
-            "Fraction of the fuel mass flow routed through the jacket",
+            tr("Coolant flow"),
+            NumberField(1.0, 0.05, 1.0, decimals=2, step=0.05, suffix=tr("x fuel")),
+            tr("Fraction of the fuel mass flow routed through the jacket"),
         )
         self.inlet_t = form.add(
-            "Inlet temperature", NumberField(293.15, 15.0, 600.0, Quantity.TEMPERATURE, decimals=1)
+            tr("Inlet temperature"),
+            NumberField(293.15, 15.0, 600.0, Quantity.TEMPERATURE, decimals=1),
         )
         self.inlet_p_ratio = form.add(
-            "Inlet pressure", NumberField(1.5, 1.05, 4.0, decimals=2, step=0.05, suffix="x pc")
+            tr("Inlet pressure"), NumberField(1.5, 1.05, 4.0, decimals=2, step=0.05, suffix="x pc")
         )
-        self.counterflow = form.span(QCheckBox("Coolant enters at the nozzle exit"))
+        self.counterflow = form.span(QCheckBox(tr("Coolant enters at the nozzle exit")))
         self.counterflow.setChecked(True)
-        form.heading("Channels")
+        form.heading(tr("Channels"))
         self.channels = QSpinBox()
         self.channels.setRange(8, 600)
         self.channels.setValue(120)
-        form.add("Number", self.channels)
+        form.add(tr("Number"), self.channels)
         self.width = form.add(
-            "Width", NumberField(1.5e-3, 2e-4, 2e-2, Quantity.LENGTH, decimals=3, units=_mm())
+            tr("Width"), NumberField(1.5e-3, 2e-4, 2e-2, Quantity.LENGTH, decimals=3, units=_mm())
         )
         self.height = form.add(
-            "Height", NumberField(3e-3, 2e-4, 3e-2, Quantity.LENGTH, decimals=3, units=_mm())
+            tr("Height"), NumberField(3e-3, 2e-4, 3e-2, Quantity.LENGTH, decimals=3, units=_mm())
         )
         self.wall = form.add(
-            "Hot-wall thickness",
+            tr("Hot-wall thickness"),
             NumberField(1e-3, 2e-4, 1e-2, Quantity.LENGTH, decimals=3, units=_mm()),
         )
         self.land = form.add(
-            "Land width", NumberField(1e-3, 2e-4, 1e-2, Quantity.LENGTH, decimals=3, units=_mm())
+            tr("Land width"),
+            NumberField(1e-3, 2e-4, 1e-2, Quantity.LENGTH, decimals=3, units=_mm()),
         )
-        form.heading("Wall")
-        self.material = form.add("Material", Choice([(name, name) for name in COOLING_MATERIALS]))
+        form.heading(tr("Wall"))
+        self.material = form.add(
+            tr("Material"), Choice([(name, name) for name in COOLING_MATERIALS])
+        )
         self.material.set_value("GRCop-84")
-        self.run_button = primary_button("Analyse cooling", "run")
+        self.run_button = primary_button(tr("Analyse cooling"), "run")
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
-        form.span(hint("Uses the chamber contour and gas state from the last engine run."))
+        form.span(hint(tr("Uses the chamber contour and gas state from the last engine run.")))
         side = QWidget()
         side.setFixedWidth(300)
         side_layout = QVBoxLayout(side)
@@ -101,17 +106,19 @@ class CoolingView(QWidget):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        self.m_wall = Metric("Peak wall", Quantity.TEMPERATURE)
+        self.m_wall = Metric(tr("Peak wall"), Quantity.TEMPERATURE)
         # Differences: correct in both systems because K and °R share their zero
-        self.m_margin = Metric("Melt margin", Quantity.TEMPERATURE, digits=3)
-        self.m_flux = Metric("Peak flux", Quantity.HEAT_FLUX)
-        self.m_dt = Metric("Coolant rise", Quantity.TEMPERATURE, digits=3)
-        self.m_dp = Metric("Pressure drop", Quantity.PRESSURE)
-        self.m_re = Metric("Coolant Re", unit="", digits=3)
+        self.m_margin = Metric(tr("Melt margin"), Quantity.TEMPERATURE, digits=3)
+        self.m_flux = Metric(tr("Peak flux"), Quantity.HEAT_FLUX)
+        self.m_dt = Metric(tr("Coolant rise"), Quantity.TEMPERATURE, digits=3)
+        self.m_dp = Metric(tr("Pressure drop"), Quantity.PRESSURE)
+        self.m_re = Metric(tr("Coolant Re"), unit="", digits=3)
         right_layout.addWidget(
             metric_row(self.m_wall, self.m_margin, self.m_flux, self.m_dt, self.m_dp, self.m_re)
         )
-        self.plot = PlotCanvas(self._render, self._data, "Run the engine, then analyse cooling.")
+        self.plot = PlotCanvas(
+            self._render, self._data, tr("Run the engine, then analyse cooling.")
+        )
         right_layout.addWidget(self.plot, 1)
         self.note = hint("")
         self.note.setContentsMargins(18, 0, 18, 10)
@@ -188,8 +195,8 @@ class CoolingView(QWidget):
         for metric in (self.m_wall, self.m_margin, self.m_flux, self.m_dt, self.m_dp, self.m_re):
             metric.set_value(None)
         self.plot.refresh(has_data=False)
-        self.note.setText(f"No result: {message}")
-        self.workspace.message.emit(f"Cooling analysis failed: {message}")
+        self.note.setText(tr("No result: {message}", message=message))
+        self.workspace.message.emit(tr("Cooling analysis failed: {message}", message=message))
 
     def _done(self, outcome) -> None:
         self.run_button.setEnabled(True)
@@ -211,15 +218,18 @@ class CoolingView(QWidget):
         self.m_re.set_value(float(reynolds))
         warnings = []
         if wall.max() > design.wall_melting_point:
-            warnings.append("the hot wall exceeds the melting point")
+            warnings.append(tr("the hot wall exceeds the melting point"))
         if reynolds < 2300.0:
             warnings.append(
-                "the coolant flow is laminar (Re < 2300); use fewer or smaller channels"
+                tr("the coolant flow is laminar (Re < 2300); use fewer or smaller channels")
             )
         if table is None:
             if coolant_t.max() > props.critical_temp and coolant_p.min() < props.critical_pressure:
                 warnings.append(
-                    "the coolant passes its critical temperature below critical pressure (boiling)"
+                    tr(
+                        "the coolant passes its critical temperature below critical pressure "
+                        "(boiling)"
+                    )
                 )
         else:
             boiling = [table.saturation_temperature(r.coolant_pressure) for r in results]
@@ -228,25 +238,34 @@ class CoolingView(QWidget):
                 for r, limit in zip(results, boiling, strict=True)
             ):
                 warnings.append(
-                    "the channel wall is above the coolant's boiling point; boiling at the "
-                    "wall is not modelled"
+                    tr(
+                        "the channel wall is above the coolant's boiling point; boiling at the "
+                        "wall is not modelled"
+                    )
                 )
             mach = max(r.coolant_mach for r in results)
             if mach > 0.3:
                 warnings.append(
-                    f"the coolant reaches Mach {mach:.2f} in the channels, where the "
-                    "pressure loss of an incompressible flow no longer holds"
+                    tr(
+                        "the coolant reaches Mach {mach:.2f} in the channels, where the "
+                        "pressure loss of an incompressible flow no longer holds",
+                        mach=mach,
+                    )
                 )
         self.note.setObjectName("Warn" if warnings else "Hint")
-        if table is None:
-            model = "Single-phase coolant with constant properties"
+        if warnings:
+            text = tr("Check: {warnings}.", warnings="; ".join(warnings))
+        elif table is None:
+            text = tr(
+                "Single-phase coolant with constant properties; Bartz gas side, "
+                "Gnielinski coolant side."
+            )
         else:
-            model = "Single-phase coolant; properties follow its temperature and pressure"
-        self.note.setText(
-            ("Check: " + "; ".join(warnings) + ".")
-            if warnings
-            else f"{model}; Bartz gas side, Gnielinski coolant side."
-        )
+            text = tr(
+                "Single-phase coolant; properties follow its temperature and pressure; "
+                "Bartz gas side, Gnielinski coolant side."
+            )
+        self.note.setText(text)
         self.note.style().polish(self.note)
         self.workspace.results["cooling"] = self._results
         self.plot.refresh()
@@ -269,15 +288,15 @@ class CoolingView(QWidget):
         x = d["x_m"] * UNITS.show(1.0, Quantity.LENGTH, unit)
         t = lambda arr: np.array([UNITS.show(v, Quantity.TEMPERATURE) for v in arr])  # noqa: E731
         ax1, ax2 = figure.subplots(2, 1, sharex=True)
-        ax1.plot(x, t(d["wall_gas_k"]), color=p.signal, label="hot wall")
-        ax1.plot(x, t(d["wall_coolant_k"]), color=p.series[1], label="cold wall")
-        ax1.plot(x, t(d["coolant_k"]), color=p.series[2], label="coolant")
+        ax1.plot(x, t(d["wall_gas_k"]), color=p.signal, label=tr("hot wall"))
+        ax1.plot(x, t(d["wall_coolant_k"]), color=p.series[1], label=tr("cold wall"))
+        ax1.plot(x, t(d["coolant_k"]), color=p.series[2], label=tr("coolant"))
         melting = UNITS.show(self._design.wall_melting_point, Quantity.TEMPERATURE)
         ax1.axhline(melting, color=p.error, linewidth=0.8, linestyle=(0, (4, 3)))
         ax1.text(
             x[-1],
             melting,
-            f"melting, {self._design.wall_material} ",
+            tr("melting, {material} ", material=self._design.wall_material),
             ha="right",
             va="bottom",
             fontsize=8,
@@ -292,7 +311,7 @@ class CoolingView(QWidget):
             x, [UNITS.show(q, Quantity.HEAT_FLUX) for q in d["heat_flux_w_m2"]], color=p.signal
         )
         ax2.set_ylabel(f"q  [{UNITS.unit(Quantity.HEAT_FLUX)}]")
-        ax2.set_xlabel(f"Axial position from throat  [{unit}]")
+        ax2.set_xlabel(tr("Axial position from throat  [{unit}]", unit=unit))
         for ax in (ax1, ax2):
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
 
@@ -305,15 +324,17 @@ class StabilityView(QWidget):
         self.workspace = workspace
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 12, 18, 12)
-        self.summary = caption("Run the engine to compute the chamber modes.")
+        self.summary = caption(tr("Run the engine to compute the chamber modes."))
         layout.addWidget(self.summary)
-        self.table = ResultTable(["Mode", "Frequency", "Wavelength", "Description"])
+        self.table = ResultTable([tr("Mode"), tr("Frequency"), tr("Wavelength"), tr("Description")])
         layout.addWidget(self.table, 1)
         layout.addWidget(
             hint(
-                "Frequencies follow from the chamber geometry and the frozen speed of sound. "
-                "Whether a mode grows depends on the injector and combustion response, which "
-                "EnSim does not model, so no stability verdict is given."
+                tr(
+                    "Frequencies follow from the chamber geometry and the frozen speed of sound. "
+                    "Whether a mode grows depends on the injector and combustion response, which "
+                    "EnSim does not model, so no stability verdict is given."
+                )
             )
         )
 
@@ -335,19 +356,32 @@ class StabilityView(QWidget):
                 m.name,
                 f"{fmt(m.frequency)} Hz",
                 f"{fmt(UNITS.show(m.wavelength, Quantity.LENGTH, unit))} {unit}",
-                m.description,
+                core_text(m.description),
             ]
             for m in sorted(instability.all_modes, key=lambda m: m.frequency)[:12]
         ]
         self.table.set_rows(rows)
         chug = instability.chugging_frequency
-        self.summary.setText(
-            f"Sound speed {fmt(UNITS.show(instability.speed_of_sound, Quantity.VELOCITY))} "
-            f"{UNITS.unit(Quantity.VELOCITY)}   "
-            f"Chamber {fmt(UNITS.show(run.contour.chamber_length, Quantity.LENGTH, unit))} x "
-            f"{fmt(UNITS.show(2 * run.contour.chamber_radius, Quantity.LENGTH, unit))} {unit}"
-            + (f"   Chug estimate {fmt(chug)} Hz" if chug else "")
-        )
+        values = {
+            "speed": fmt(UNITS.show(instability.speed_of_sound, Quantity.VELOCITY)),
+            "speed_unit": UNITS.unit(Quantity.VELOCITY),
+            "length": fmt(UNITS.show(run.contour.chamber_length, Quantity.LENGTH, unit)),
+            "diameter": fmt(UNITS.show(2 * run.contour.chamber_radius, Quantity.LENGTH, unit)),
+            "unit": unit,
+        }
+        if chug:
+            text = tr(
+                "Sound speed {speed} {speed_unit}   Chamber {length} x {diameter} {unit}"
+                "   Chug estimate {chug} Hz",
+                chug=fmt(chug),
+                **values,
+            )
+        else:
+            text = tr(
+                "Sound speed {speed} {speed_unit}   Chamber {length} x {diameter} {unit}",
+                **values,
+            )
+        self.summary.setText(text)
         self.workspace.results["stability"] = instability
 
 

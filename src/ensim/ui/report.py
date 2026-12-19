@@ -13,6 +13,7 @@ import numpy as np
 
 from ensim import __version__
 
+from .i18n import core_text, language, tr
 from .workspace import Workspace
 
 # A report is a list of blocks, written out as Markdown, HTML or PDF:
@@ -113,36 +114,43 @@ def _vehicle_blocks(workspace: Workspace) -> list[Block]:
     empty_margin = (aero.cp_total - rocket.get_cg_from_propellant(0.0)) / rocket.reference_diameter
     if rocket.drag_model == "geometry":
         buildup = DragBuildup.from_rocket(rocket)
-        drag = (
-            f"from geometry: {buildup.coefficient(0.3):.3f} at Mach 0.3, "
-            f"{buildup.coefficient(2.0):.3f} at Mach 2 (sea level)"
+        drag = tr(
+            "from geometry: {low:.3f} at Mach 0.3, {high:.3f} at Mach 2 (sea level)",
+            low=buildup.coefficient(0.3),
+            high=buildup.coefficient(2.0),
         )
     else:
-        drag = f"{rocket.axial_drag_coefficient:g}, constant"
+        drag = tr("{cd:g}, constant", cd=rocket.axial_drag_coefficient)
     fin = rocket.fins.fin
     rows = [
-        ["Length", f"{rocket.total_length:.3f} m"],
-        ["Diameter", f"{rocket.reference_diameter * 1e3:.1f} mm"],
+        [tr("Length"), f"{rocket.total_length:.3f} m"],
+        [tr("Diameter"), f"{rocket.reference_diameter * 1e3:.1f} mm"],
         [
-            "Nose",
+            tr("Nose"),
             ("LD-Haack" if rocket.nose.shape.value == "haack" else rocket.nose.shape.value)
             + f", {rocket.nose.length:.3f} m",
         ],
         [
-            "Fins",
-            f"{rocket.fins.count}, root {fin.root_chord:.3f} m, tip {fin.tip_chord:.3f} m, "
-            f"span {fin.span:.3f} m, sweep {fin.sweep_angle:g} deg",
+            tr("Fins"),
+            tr(
+                "{count}, root {root:.3f} m, tip {tip:.3f} m, span {span:.3f} m, sweep {sweep:g} deg",
+                count=rocket.fins.count,
+                root=fin.root_chord,
+                tip=fin.tip_chord,
+                span=fin.span,
+                sweep=fin.sweep_angle,
+            ),
         ],
-        ["Liftoff mass", f"{rocket.wet_mass:.3f} kg"],
-        ["Propellant", f"{rocket.engine.propellant_mass:.3f} kg"],
-        ["Empty mass", f"{rocket.dry_mass:.3f} kg"],
-        ["Static margin, full", f"{aero.stability_margin:.2f} cal"],
-        ["Static margin, empty", f"{empty_margin:.2f} cal"],
-        ["Drag coefficient", drag],
+        [tr("Liftoff mass"), f"{rocket.wet_mass:.3f} kg"],
+        [tr("Propellant"), f"{rocket.engine.propellant_mass:.3f} kg"],
+        [tr("Empty mass"), f"{rocket.dry_mass:.3f} kg"],
+        [tr("Static margin, full"), f"{aero.stability_margin:.2f} cal"],
+        [tr("Static margin, empty"), f"{empty_margin:.2f} cal"],
+        [tr("Drag coefficient"), drag],
     ]
     blocks: list[Block] = [
-        ("heading", f"Vehicle: {rocket.name}"),
-        ("table", ["Property", "Value"], rows),
+        ("heading", tr("Vehicle: {name}", name=rocket.name)),
+        ("table", [tr("Property"), tr("Value")], rows),
     ]
     try:
         boosters = workspace.boosters()
@@ -151,24 +159,40 @@ def _vehicle_blocks(workspace: Workspace) -> list[Block]:
         boosters = []
     if boosters:
         liftoff = rocket.wet_mass + sum(booster.wet_mass for booster in boosters)
-        blocks.append(
-            (
-                "text",
-                f"The table above is the vehicle after the last separation. It lifts off on "
-                f"{len(boosters)} booster{'s' if len(boosters) > 1 else ''} at "
-                f"{liftoff:.3f} kg, {stack_stations(rocket, boosters)[0] + boosters[0].body.length:.3f} m "
-                f"long, with a static margin of "
-                f"{stack_stability_margin(rocket, boosters, full=True):.2f} cal at liftoff and "
-                f"{stack_stability_margin(rocket, boosters, full=False):.2f} cal when the first "
-                "booster is empty. Boosters in firing order:",
+        values = {
+            "count": len(boosters),
+            "mass": liftoff,
+            "length": stack_stations(rocket, boosters)[0] + boosters[0].body.length,
+            "full": stack_stability_margin(rocket, boosters, full=True),
+            "empty": stack_stability_margin(rocket, boosters, full=False),
+        }
+        if len(boosters) > 1:
+            summary = tr(
+                "The table above is the vehicle after the last separation. It lifts off on "
+                "{count} boosters at {mass:.3f} kg, {length:.3f} m long, with a static margin of "
+                "{full:.2f} cal at liftoff and {empty:.2f} cal when the first booster is empty. "
+                "Boosters in firing order:",
+                **values,
             )
-        )
+        else:
+            summary = tr(
+                "The table above is the vehicle after the last separation. It lifts off on "
+                "{count} booster at {mass:.3f} kg, {length:.3f} m long, with a static margin of "
+                "{full:.2f} cal at liftoff and {empty:.2f} cal when the first booster is empty. "
+                "Boosters in firing order:",
+                **values,
+            )
+        blocks.append(("text", summary))
         stage_rows = []
         for booster in boosters:
             fins = (
-                f"{booster.fins.count}, span {booster.fins.fin.span:.3f} m"
+                tr(
+                    "{count}, span {span:.3f} m",
+                    count=booster.fins.count,
+                    span=booster.fins.fin.span,
+                )
                 if booster.fins.count > 0
-                else "none"
+                else tr("none")
             )
             area = booster.descent_drag_area
             stage_rows.append(
@@ -188,23 +212,23 @@ def _vehicle_blocks(workspace: Workspace) -> list[Block]:
             (
                 "table",
                 [
-                    "Booster",
-                    "Length, m",
-                    "Empty, kg",
-                    "Propellant, kg",
-                    "Thrust vac, N",
-                    "Isp vac, s",
-                    "Burn, s",
-                    "Fins",
-                    "Descent Cd A, m²",
+                    tr("Booster"),
+                    tr("Length, m"),
+                    tr("Empty, kg"),
+                    tr("Propellant, kg"),
+                    tr("Thrust vac, N"),
+                    tr("Isp vac, s"),
+                    tr("Burn, s"),
+                    tr("Fins"),
+                    tr("Descent Cd A, m²"),
                 ],
                 stage_rows,
             )
         )
     return [
         *blocks,
-        ("figure", "vehicle", "Vehicle with the centres of gravity and pressure."),
-        ("figure", "drag", "Drag coefficient against Mach number at sea level."),
+        ("figure", "vehicle", tr("Vehicle with the centres of gravity and pressure.")),
+        ("figure", "drag", tr("Drag coefficient against Mach number at sea level.")),
     ]
 
 
@@ -218,38 +242,60 @@ def _flight_blocks(workspace: Workspace, data: dict) -> list[Block]:
     environment = workspace.data.environment
     if environment.wind_profile:
         top = environment.wind_profile[-1]
-        wind = (
-            f"wind table with {len(environment.wind_profile)} levels up to {top[0]:.0f} m "
-            f"({top[1]:g} m/s there)"
+        wind = tr(
+            "wind table with {levels} levels up to {height:.0f} m ({speed:g} m/s there)",
+            levels=len(environment.wind_profile),
+            height=top[0],
+            speed=top[1],
         )
     else:
-        wind = (
-            f"surface wind {environment.wind_speed:g} m/s from {environment.wind_direction:g} deg"
+        wind = tr(
+            "surface wind {speed:g} m/s from {direction:g} deg",
+            speed=environment.wind_speed,
+            direction=environment.wind_direction,
         )
-    earth = "round, rotating Earth (WGS-84, J2)" if environment.use_wgs84 else "flat Earth"
+    earth = tr("round, rotating Earth (WGS-84, J2)") if environment.use_wgs84 else tr("flat Earth")
     blocks: list[Block] = [
-        ("heading", "Flight"),
+        ("heading", tr("Flight")),
         (
             "text",
-            f"Rail at {environment.launch_angle:g} deg elevation and "
-            f"{environment.launch_azimuth:g} deg azimuth, {environment.rail_length:g} m long; "
-            f"{wind}; site at {environment.launch_altitude:g} m; {earth}.",
+            tr(
+                "Rail at {elevation:g} deg elevation and {azimuth:g} deg azimuth, "
+                "{rail:g} m long; {wind}; site at {site:g} m; {earth}.",
+                elevation=environment.launch_angle,
+                azimuth=environment.launch_azimuth,
+                rail=environment.rail_length,
+                wind=wind,
+                site=environment.launch_altitude,
+                earth=earth,
+            ),
         ),
         (
             "text",
-            f"Apogee {f['apogee_m']:.1f} m at {f['apogee_time_s']:.1f} s; burnout at "
-            f"{f['burnout_time_s']:.2f} s; maximum speed {f['max_velocity_m_s']:.1f} m/s "
-            f"(Mach {f['max_mach']:.2f}); maximum acceleration "
-            f"{f['max_acceleration_g']:.2f} g; maximum q "
-            f"{f['max_dynamic_pressure_pa'] / 1e3:.2f} kPa.",
+            tr(
+                "Apogee {apogee:.1f} m at {apogee_time:.1f} s; burnout at {burnout:.2f} s; "
+                "maximum speed {speed:.1f} m/s (Mach {mach:.2f}); maximum acceleration "
+                "{acceleration:.2f} g; maximum q {q:.2f} kPa.",
+                apogee=f["apogee_m"],
+                apogee_time=f["apogee_time_s"],
+                burnout=f["burnout_time_s"],
+                speed=f["max_velocity_m_s"],
+                mach=f["max_mach"],
+                acceleration=f["max_acceleration_g"],
+                q=f["max_dynamic_pressure_pa"] / 1e3,
+            ),
         ),
     ]
     if f["landing_east_m"] is not None:
         blocks.append(
             (
                 "text",
-                f"Landed {f['landing_east_m']:.1f} m east and {f['landing_north_m']:.1f} m "
-                f"north of the pad after {f['flight_time_s']:.1f} s.",
+                tr(
+                    "Landed {east:.1f} m east and {north:.1f} m north of the pad after {time:.1f} s.",
+                    east=f["landing_east_m"],
+                    north=f["landing_north_m"],
+                    time=f["flight_time_s"],
+                ),
             )
         )
     rows = []
@@ -257,36 +303,44 @@ def _flight_blocks(workspace: Workspace, data: dict) -> list[Block]:
         index = min(int(np.searchsorted(flight.time, moment)), flight.time.size - 1)
         rows.append(
             [
-                name,
+                core_text(name),
                 f"{moment:.2f}",
                 f"{flight.position_z[index]:.1f}",
                 f"{flight.velocity_magnitude[index]:.1f}",
             ]
         )
-    blocks.append(("table", ["Event", "Time, s", "Height, m", "Speed, m/s"], rows))
+    blocks.append(("table", [tr("Event"), tr("Time, s"), tr("Height, m"), tr("Speed, m/s")], rows))
     landed = [stage for stage in flight.spent_stages if stage.ground_impact]
     if flight.spent_stages:
         sentences = [
-            f"{stage.name} came down {stage.landing_x:.1f} m east and {stage.landing_y:.1f} m "
-            f"north of the pad at {stage.impact_time:.1f} s, at {stage.impact_speed:.1f} m/s"
+            tr(
+                "{name} came down {east:.1f} m east and {north:.1f} m north of the pad "
+                "at {time:.1f} s, at {speed:.1f} m/s",
+                name=stage.name,
+                east=stage.landing_x,
+                north=stage.landing_y,
+                time=stage.impact_time,
+                speed=stage.impact_speed,
+            )
             for stage in landed
         ]
         sentences += [
-            f"{stage.name} was still falling at the time limit"
+            tr("{name} was still falling at the time limit", name=stage.name)
             for stage in flight.spent_stages
             if not stage.ground_impact
         ]
         blocks.append(
             (
                 "text",
-                "Dropped boosters fall as point masses with a fixed drag area: "
-                + "; ".join(sentences)
-                + ".",
+                tr(
+                    "Dropped boosters fall as point masses with a fixed drag area: {stages}.",
+                    stages="; ".join(sentences),
+                ),
             )
         )
     blocks += [
-        ("figure", "trajectory", "Flight profile and ground track."),
-        ("figure", "histories", "Time histories of the flight."),
+        ("figure", "trajectory", tr("Flight profile and ground track.")),
+        ("figure", "histories", tr("Time histories of the flight.")),
     ]
     return blocks
 
@@ -299,31 +353,35 @@ def report_blocks(workspace: Workspace) -> list[Block]:
     blocks: list[Block] = [
         ("title", workspace.project.project_name),
         ("meta", f"EnSim {__version__}, {data['written'].replace('T', ' ')}"),
-        ("heading", "Engine"),
+        ("heading", tr("Engine")),
     ]
     if not data.get("engine_matches_project", True):
         blocks.append(
             (
                 "text",
-                "The engine inputs in the project were edited after this run; "
-                "the table shows the inputs the results belong to.",
+                tr(
+                    "The engine inputs in the project were edited after this run; "
+                    "the table shows the inputs the results belong to."
+                ),
             )
         )
     blocks.append(
         (
             "table",
-            ["Input", "Value"],
+            [tr("Input"), tr("Value")],
             [
-                ["Propellants", f"{i.fuel} / {i.oxidizer}"],
-                ["O/F (mass)", f"{i.of_ratio:g}"],
-                ["Chamber pressure", f"{i.chamber_pressure / 1e5:g} bar"],
-                ["Area ratio", f"{i.expansion_ratio:g}"],
-                ["Throat area", f"{i.throat_area * 1e4:g} cm²"],
-                ["c* and Cf efficiency", f"{i.eta_cstar:g}, {i.eta_cf:g}"],
-                ["Divergence half-angle", f"{i.nozzle_half_angle_deg:g} deg"],
+                [tr("Propellants"), f"{i.fuel} / {i.oxidizer}"],
+                [tr("O/F (mass)"), f"{i.of_ratio:g}"],
+                [tr("Chamber pressure"), f"{i.chamber_pressure / 1e5:g} bar"],
+                [tr("Area ratio"), f"{i.expansion_ratio:g}"],
+                [tr("Throat area"), f"{i.throat_area * 1e4:g} cm²"],
+                [tr("c* and Cf efficiency"), f"{i.eta_cstar:g}, {i.eta_cf:g}"],
+                [tr("Divergence half-angle"), f"{i.nozzle_half_angle_deg:g} deg"],
                 [
-                    "Nozzle expansion",
-                    "shifting equilibrium" if i.nozzle_flow == "shifting" else "frozen composition",
+                    tr("Nozzle expansion"),
+                    tr("shifting equilibrium")
+                    if i.nozzle_flow == "shifting"
+                    else tr("frozen composition"),
                 ],
             ],
         )
@@ -332,22 +390,29 @@ def report_blocks(workspace: Workspace) -> list[Block]:
     rows = []
     for label, getter, scale, unit in (
         ("Isp", lambda p: p.isp, 1.0, "s"),
-        ("Thrust", lambda p: p.thrust, 1e-3, "kN"),
-        ("Thrust coefficient", lambda p: p.c_f, 1.0, ""),
-        ("Exit pressure", lambda p: p.exit_pressure, 1e-3, "kPa"),
+        (tr("Thrust"), lambda p: p.thrust, 1e-3, "kN"),
+        (tr("Thrust coefficient"), lambda p: p.c_f, 1.0, ""),
+        (tr("Exit pressure"), lambda p: p.exit_pressure, 1e-3, "kPa"),
     ):
         vacuum = f"{getter(r.vacuum) * scale:.4g} {unit}".strip()
-        sea = f"{getter(sl) * scale:.4g} {unit}".strip() if sl else "n/a"
+        sea = f"{getter(sl) * scale:.4g} {unit}".strip() if sl else tr("n/a")
         rows.append([label, vacuum, sea])
     blocks += [
-        ("table", ["Result", "Vacuum", "Sea level"], rows),
+        ("table", [tr("Result"), tr("Vacuum"), tr("Sea level")], rows),
         (
             "text",
-            f"Chamber temperature {r.chamber_temperature:.1f} K, frozen gamma {r.gamma:.4f}, "
-            f"molar mass {r.molecular_weight:.3f} g/mol, c* {r.vacuum.c_star:.1f} m/s, "
-            f"mass flow {r.vacuum.mass_flow_rate:.4g} kg/s.",
+            tr(
+                "Chamber temperature {temperature:.1f} K, frozen gamma {gamma:.4f}, "
+                "molar mass {molar_mass:.3f} g/mol, c* {c_star:.1f} m/s, "
+                "mass flow {mass_flow:.4g} kg/s.",
+                temperature=r.chamber_temperature,
+                gamma=r.gamma,
+                molar_mass=r.molecular_weight,
+                c_star=r.vacuum.c_star,
+                mass_flow=r.vacuum.mass_flow_rate,
+            ),
         ),
-        ("text", "Chamber composition (mole fraction):"),
+        ("text", tr("Chamber composition (mole fraction):")),
         (
             "list",
             [
@@ -356,48 +421,63 @@ def report_blocks(workspace: Workspace) -> list[Block]:
                 if fraction >= 1e-4
             ],
         ),
-        ("figure", "nozzle", "Nozzle contour."),
+        ("figure", "nozzle", tr("Nozzle contour.")),
         (
             "figure",
             "nozzle_flow",
-            "Flow along the nozzle, in shifting equilibrium."
+            tr("Flow along the nozzle, in shifting equilibrium.")
             if i.nozzle_flow == "shifting"
-            else "Flow along the nozzle, frozen composition.",
+            else tr("Flow along the nozzle, frozen composition."),
         ),
-        ("figure", "altitude", "Thrust and specific impulse against altitude."),
-        ("figure", "cooling", "Regenerative cooling along the chamber."),
+        ("figure", "altitude", tr("Thrust and specific impulse against altitude.")),
+        ("figure", "cooling", tr("Regenerative cooling along the chamber.")),
     ]
     blocks += _vehicle_blocks(workspace)
     blocks += _flight_blocks(workspace, data)
     if "dispersion" in data:
         d = data["dispersion"]
         blocks += [
-            ("heading", "Dispersion"),
+            ("heading", tr("Dispersion")),
             (
                 "text",
-                f"{d['runs']} runs, {d['landed']} landed. CEP {d['cep_m']:.1f} m; 99.7 % ellipse "
-                f"{d['ellipse_semi_major_m']:.1f} x {d['ellipse_semi_minor_m']:.1f} m; apogee "
-                f"{d['apogee_mean_m']:.1f} ± {d['apogee_std_m']:.1f} m.",
+                tr(
+                    "{runs} runs, {landed} landed. CEP {cep:.1f} m; 99.7 % ellipse "
+                    "{major:.1f} x {minor:.1f} m; apogee {mean:.1f} ± {std:.1f} m.",
+                    runs=d["runs"],
+                    landed=d["landed"],
+                    cep=d["cep_m"],
+                    major=d["ellipse_semi_major_m"],
+                    minor=d["ellipse_semi_minor_m"],
+                    mean=d["apogee_mean_m"],
+                    std=d["apogee_std_m"],
+                ),
             ),
-            ("figure", "dispersion", "Landing scatter and apogee spread."),
+            ("figure", "dispersion", tr("Landing scatter and apogee spread.")),
         ]
-    blocks += [
-        ("heading", "Model"),
-        (
-            "text",
+    if i.nozzle_flow == "shifting":
+        model = tr(
             "Chamber equilibrium by Gibbs energy minimisation with NASA Glenn data; propellants "
             "enter in their storage state. The nozzle expands the gas "
-            + (
-                "in shifting chemical equilibrium, the upper bound of performance. "
-                if i.nozzle_flow == "shifting"
-                else "with the chamber composition frozen and temperature-dependent heat "
-                "capacity, the lower bound of performance. "
-            )
-            + "Flight uses a rigid-body 6-DOF model with "
+            "in shifting chemical equilibrium, the upper bound of performance. "
+            "Flight uses a rigid-body 6-DOF model with "
             "Barrowman aerodynamics and the US Standard Atmosphere 1976. See the model "
             "limitations page of the documentation before using these numbers for design "
-            "decisions.",
-        ),
+            "decisions."
+        )
+    else:
+        model = tr(
+            "Chamber equilibrium by Gibbs energy minimisation with NASA Glenn data; propellants "
+            "enter in their storage state. The nozzle expands the gas "
+            "with the chamber composition frozen and temperature-dependent heat "
+            "capacity, the lower bound of performance. "
+            "Flight uses a rigid-body 6-DOF model with "
+            "Barrowman aerodynamics and the US Standard Atmosphere 1976. See the model "
+            "limitations page of the documentation before using these numbers for design "
+            "decisions."
+        )
+    blocks += [
+        ("heading", tr("Model")),
+        ("text", model),
     ]
     return blocks
 
@@ -490,7 +570,7 @@ def write_html(workspace: Workspace, path: Path, figures: Figures | None = None)
             )
     title = html.escape(workspace.project.project_name)
     path.write_text(
-        '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
+        '<!DOCTYPE html>\n<html lang="' + language() + '"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{title}</title><style>{_PAGE_STYLE}</style></head>\n"
         f"<body><main>\n{chr(10).join(body)}\n</main></body></html>\n",

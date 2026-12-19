@@ -21,7 +21,8 @@ from ensim import __version__
 from ensim.core.project_manager import ProjectFileError
 from ensim.utils.units import Quantity, UnitSystem
 
-from .. import motion, theme
+from .. import i18n, motion, theme
+from ..i18n import tr
 from ..recovery import Recovery
 from ..sections.log import LogSection
 from ..settings import Settings
@@ -30,7 +31,7 @@ from ..tasks import TaskRunner
 from ..units import UNITS, fmt
 from ..workspace import Workspace
 
-PROJECT_FILTER = "EnSim project (*.ensim);;All files (*)"
+PROJECT_FILTER = tr("EnSim project (*.ensim);;All files (*)")
 AUTOSAVE_INTERVAL_MS = 15_000  # unsaved work is copied to the recovery folder this often
 DOCS_URL = "https://spaceengineerss.github.io/EnSim/"
 
@@ -45,11 +46,11 @@ class MainWindow(QMainWindow):
     # Sections are imported when first opened, so start-up does not load the
     # modules (and SciPy/matplotlib parts) behind pages the user never visits.
     SECTIONS = (
-        ("Engine", "engine", "ensim.ui.sections.engine:EngineSection"),
-        ("Vehicle", "vehicle", "ensim.ui.sections.vehicle:VehicleSection"),
-        ("Flight", "flight", "ensim.ui.sections.flight:FlightSection"),
-        ("Analysis", "analysis", "ensim.ui.sections.analysis:AnalysisSection"),
-        ("Log", "log", None),
+        (tr("Engine"), "engine", "ensim.ui.sections.engine:EngineSection"),
+        (tr("Vehicle"), "vehicle", "ensim.ui.sections.vehicle:VehicleSection"),
+        (tr("Flight"), "flight", "ensim.ui.sections.flight:FlightSection"),
+        (tr("Analysis"), "analysis", "ensim.ui.sections.analysis:AnalysisSection"),
+        (tr("Log"), "log", None),
     )
 
     def __init__(self, settings: Settings | None = None, tasks: TaskRunner | None = None):
@@ -114,7 +115,7 @@ class MainWindow(QMainWindow):
         self._autosave.timeout.connect(self.autosave)
         self._autosave.start()
         ws.history_changed.connect(self._history_changed)
-        ws.engine_started.connect(lambda: self.header.set_state("Running…"))
+        ws.engine_started.connect(lambda: self.header.set_state(tr("Running…")))
         ws.engine_result.connect(self._engine_done)
         ws.engine_failed.connect(self._engine_failed)
         ws.engine_outdated.connect(self._engine_outdated)
@@ -131,35 +132,35 @@ class MainWindow(QMainWindow):
 
     def _build_menus(self) -> None:
         bar = self.menuBar()
-        file_menu = bar.addMenu("&File")
-        file_menu.addAction(self._action("&New", "Ctrl+N", self.new_project))
-        file_menu.addAction(self._action("&Open…", "Ctrl+O", self.open_project))
-        self.examples_menu = file_menu.addMenu("Open &example")
-        self.recent_menu = file_menu.addMenu("Open &recent")
+        file_menu = bar.addMenu(tr("&File"))
+        file_menu.addAction(self._action(tr("&New"), "Ctrl+N", self.new_project))
+        file_menu.addAction(self._action(tr("&Open…"), "Ctrl+O", self.open_project))
+        self.examples_menu = file_menu.addMenu(tr("Open &example"))
+        self.recent_menu = file_menu.addMenu(tr("Open &recent"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
         self._fill_examples()
         file_menu.addSeparator()
-        file_menu.addAction(self._action("&Save", "Ctrl+S", self.save_project))
-        file_menu.addAction(self._action("Save &as…", "Ctrl+Shift+S", self.save_project_as))
+        file_menu.addAction(self._action(tr("&Save"), "Ctrl+S", self.save_project))
+        file_menu.addAction(self._action(tr("Save &as…"), "Ctrl+Shift+S", self.save_project_as))
         file_menu.addSeparator()
-        file_menu.addAction(self._action("Export &report…", "Ctrl+E", self.export_report))
-        file_menu.addAction(self._action("Export results as &JSON…", None, self.export_json))
-        file_menu.addAction(self._action("Export &flight…", None, self.export_flight))
+        file_menu.addAction(self._action(tr("Export &report…"), "Ctrl+E", self.export_report))
+        file_menu.addAction(self._action(tr("Export results as &JSON…"), None, self.export_json))
+        file_menu.addAction(self._action(tr("Export &flight…"), None, self.export_flight))
         file_menu.addSeparator()
-        file_menu.addAction(self._action("&Quit", "Ctrl+Q", self.close))
+        file_menu.addAction(self._action(tr("&Quit"), "Ctrl+Q", self.close))
 
-        edit = bar.addMenu("&Edit")
-        self.undo_action = self._action("&Undo", "Ctrl+Z", self.undo)
-        self.redo_action = self._action("&Redo", None, self.redo)
+        edit = bar.addMenu(tr("&Edit"))
+        self.undo_action = self._action(tr("&Undo"), "Ctrl+Z", self.undo)
+        self.redo_action = self._action(tr("&Redo"), None, self.redo)
         self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         self.undo_action.setEnabled(False)
         self.redo_action.setEnabled(False)
         edit.addAction(self.undo_action)
         edit.addAction(self.redo_action)
 
-        view = bar.addMenu("&View")
+        view = bar.addMenu(tr("&View"))
         themes = QActionGroup(self)
-        for name, label in (("console", "Dark"), ("paper", "Light")):
+        for name, label in (("console", tr("Dark")), ("paper", tr("Light"))):
             action = self._action(label, None, lambda _checked=False, n=name: self.set_theme(n))
             action.setCheckable(True)
             action.setChecked(self.settings.theme == name)
@@ -168,8 +169,8 @@ class MainWindow(QMainWindow):
         view.addSeparator()
         units = QActionGroup(self)
         for system, label in (
-            (UnitSystem.SI, "SI units"),
-            (UnitSystem.IMPERIAL, "US customary units"),
+            (UnitSystem.SI, tr("SI units")),
+            (UnitSystem.IMPERIAL, tr("US customary units")),
         ):
             action = self._action(label, None, lambda _checked=False, s=system: self.set_units(s))
             action.setCheckable(True)
@@ -177,24 +178,39 @@ class MainWindow(QMainWindow):
             units.addAction(action)
             view.addAction(action)
         view.addSeparator()
-        motion_action = self._action("Reduce motion", None, self.toggle_motion)
+        language_menu = view.addMenu(tr("&Language"))
+        languages = QActionGroup(self)
+        chosen = self.settings.language
+        entries = [("", tr("Same as the system")), *i18n.available().items()]
+        for code, label in entries:
+            action = self._action(label, None, lambda _checked=False, c=code: self.set_language(c))
+            action.setCheckable(True)
+            action.setChecked(chosen == code)
+            languages.addAction(action)
+            language_menu.addAction(action)
+            if not code:
+                language_menu.addSeparator()
+        view.addSeparator()
+        motion_action = self._action(tr("Reduce motion"), None, self.toggle_motion)
         motion_action.setCheckable(True)
         motion_action.setChecked(self.settings.reduce_motion)
         view.addAction(motion_action)
 
-        help_menu = bar.addMenu("&Help")
+        help_menu = bar.addMenu(tr("&Help"))
         help_menu.addAction(
-            self._action("&Documentation", "F1", lambda: QDesktopServices.openUrl(QUrl(DOCS_URL)))
+            self._action(
+                tr("&Documentation"), "F1", lambda: QDesktopServices.openUrl(QUrl(DOCS_URL))
+            )
         )
         help_menu.addAction(
             self._action(
-                "Model &limitations",
+                tr("Model &limitations"),
                 None,
                 lambda: QDesktopServices.openUrl(QUrl(DOCS_URL + "model-limitations/")),
             )
         )
         help_menu.addSeparator()
-        help_menu.addAction(self._action("&About EnSim", None, self.about))
+        help_menu.addAction(self._action(tr("&About EnSim"), None, self.about))
 
     def _action(self, text: str, shortcut: str | None, slot) -> QAction:
         action = QAction(text, self)
@@ -218,7 +234,7 @@ class MainWindow(QMainWindow):
         for path in recent:
             self.recent_menu.addAction(str(path), lambda p=path: self.open_path(p))
         if not recent:
-            empty = self.recent_menu.addAction("No recent projects")
+            empty = self.recent_menu.addAction(tr("No recent projects"))
             empty.setEnabled(False)
 
     # navigation
@@ -259,12 +275,17 @@ class MainWindow(QMainWindow):
         if section.run_label:
             section.run()
         else:
-            self.notify(f"{section.title} has no single calculation; use the buttons on the page")
+            self.notify(
+                tr(
+                    "{section} has no single calculation; use the buttons on the page",
+                    section=section.title,
+                )
+            )
 
     def cancel(self) -> None:
         if self.tasks.busy:
             self.tasks.cancel()
-            self.notify("Cancelling…")
+            self.notify(tr("Cancelling…"))
 
     # feedback
 
@@ -276,41 +297,70 @@ class MainWindow(QMainWindow):
         self._show_engine_summary(result)
         r = result
         elapsed = self.workspace.engine_elapsed
-        self.header.set_state(f"Converged in {elapsed * 1000:.0f} ms", "Ok")
-        thrust = (
-            f", thrust vac {fmt(UNITS.show(r.vacuum.thrust, Quantity.FORCE))} "
-            f"{UNITS.unit(Quantity.FORCE)}"
-            if r.inputs.throat_area is not None
-            else ""
-        )
-        self.notify(
-            f"Engine: Tc {fmt(UNITS.show(r.chamber_temperature, Quantity.TEMPERATURE), 5)} "
-            f"{UNITS.unit(Quantity.TEMPERATURE)}, Isp vac {r.vacuum.isp:.2f} s{thrust} "
-            f"({elapsed * 1000:.0f} ms)"
-        )
+        self.header.set_state(tr("Converged in {time:.0f} ms", time=elapsed * 1000), "Ok")
+        temperature = fmt(UNITS.show(r.chamber_temperature, Quantity.TEMPERATURE), 5)
+        temperature_unit = UNITS.unit(Quantity.TEMPERATURE)
+        if r.inputs.throat_area is not None:
+            self.notify(
+                tr(
+                    "Engine: Tc {temperature} {temperature_unit}, Isp vac {isp:.2f} s, "
+                    "thrust vac {thrust} {thrust_unit} ({time:.0f} ms)",
+                    temperature=temperature,
+                    temperature_unit=temperature_unit,
+                    isp=r.vacuum.isp,
+                    thrust=fmt(UNITS.show(r.vacuum.thrust, Quantity.FORCE)),
+                    thrust_unit=UNITS.unit(Quantity.FORCE),
+                    time=elapsed * 1000,
+                )
+            )
+        else:
+            self.notify(
+                tr(
+                    "Engine: Tc {temperature} {temperature_unit}, Isp vac {isp:.2f} s "
+                    "({time:.0f} ms)",
+                    temperature=temperature,
+                    temperature_unit=temperature_unit,
+                    isp=r.vacuum.isp,
+                    time=elapsed * 1000,
+                )
+            )
 
     def _engine_outdated(self, outdated: bool) -> None:
         if outdated:
-            self.header.set_state("Inputs changed, run again (F5)", "Warn")
+            self.header.set_state(tr("Inputs changed, run again (F5)"), "Warn")
         else:
             elapsed = self.workspace.engine_elapsed
-            self.header.set_state(f"Converged in {elapsed * 1000:.0f} ms", "Ok")
+            self.header.set_state(tr("Converged in {time:.0f} ms", time=elapsed * 1000), "Ok")
 
     def _show_engine_summary(self, result) -> None:
         r = result
         self.header.set_summary(
-            f"{r.inputs.fuel}/{r.inputs.oxidizer}   O/F {r.inputs.of_ratio:g}   "
-            f"pc {fmt(UNITS.show(r.inputs.chamber_pressure, Quantity.PRESSURE))} "
-            f"{UNITS.unit(Quantity.PRESSURE)}   Isp vac {r.vacuum.isp:.1f} s"
+            tr(
+                "{fuel}/{oxidizer}   O/F {of_ratio:g}   pc {pressure} {pressure_unit}   "
+                "Isp vac {isp:.1f} s",
+                fuel=r.inputs.fuel,
+                oxidizer=r.inputs.oxidizer,
+                of_ratio=r.inputs.of_ratio,
+                pressure=fmt(UNITS.show(r.inputs.chamber_pressure, Quantity.PRESSURE)),
+                pressure_unit=UNITS.unit(Quantity.PRESSURE),
+                isp=r.vacuum.isp,
+            )
         )
 
     def _engine_failed(self, message: str) -> None:
-        self.header.set_state("Engine failed", "Error")
-        self.notify(f"Engine failed: {message}")
+        self.header.set_state(tr("Engine failed"), "Error")
+        self.notify(tr("Engine failed: {message}", message=message))
         if self._sections[0] is not None:
             self._sections[0].set_running(False)
 
     # appearance
+
+    def set_language(self, code: str) -> None:
+        """Remember the language; the texts change when EnSim starts again."""
+        if code == self.settings.language:
+            return
+        self.settings.language = code
+        self.notify(tr("The language changes the next time EnSim starts."))
 
     def set_theme(self, name: str) -> None:
         from PyQt6.QtWidgets import QApplication
@@ -370,17 +420,28 @@ class MainWindow(QMainWindow):
         if not orphans:
             return False
         newest = orphans[0]
-        when = newest.written.replace("T", " at ") or "an unknown time"
-        more = (
-            f"\n\n{len(orphans) - 1} older unsaved copies will be discarded."
-            if len(orphans) > 1
-            else ""
-        )
+        day, _, clock = newest.written.partition("T")
+        if clock:
+            when = tr("{date} at {time}", date=day, time=clock)
+        else:
+            when = day or tr("an unknown time")
+        paragraphs = [
+            tr(
+                "EnSim did not close properly last time. Unsaved changes to "
+                "“{name}” from {when} were kept.",
+                name=newest.name,
+                when=when,
+            )
+        ]
+        if len(orphans) > 1:
+            paragraphs.append(
+                tr("{count} older unsaved copies will be discarded.", count=len(orphans) - 1)
+            )
+        paragraphs.append(tr("Restore them?"))
         answer = QMessageBox.question(
             self,
-            "Unsaved work found",
-            f"EnSim did not close properly last time. Unsaved changes to "
-            f"“{newest.name}” from {when} were kept.{more}\n\nRestore them?",
+            tr("Unsaved work found"),
+            "\n\n".join(paragraphs),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -389,14 +450,14 @@ class MainWindow(QMainWindow):
             try:
                 self.workspace.load(newest.file)
             except ProjectFileError as error:
-                QMessageBox.warning(self, "Restore", str(error))
+                QMessageBox.warning(self, tr("Restore"), str(error))
             else:
                 # Still unsaved: Save writes to the file it came from, if there was one
                 self.workspace.project.current_path = newest.original
                 self.workspace.project.mark_modified()
                 self.workspace.modified_changed.emit(True)
                 self._update_title()
-                self.notify(f"Restored unsaved changes to {newest.name}")
+                self.notify(tr("Restored unsaved changes to {name}", name=newest.name))
                 restored = True
         for orphan in orphans:
             orphan.drop()
@@ -410,11 +471,11 @@ class MainWindow(QMainWindow):
 
     def undo(self) -> None:
         if self.workspace.undo() is not None:
-            self.notify("Undid the last input change")
+            self.notify(tr("Undid the last input change"))
 
     def redo(self) -> None:
         if self.workspace.redo() is not None:
-            self.notify("Redid the input change")
+            self.notify(tr("Redid the input change"))
 
     def _history_changed(self, can_undo: bool, can_redo: bool) -> None:
         self.undo_action.setEnabled(can_undo)
@@ -437,8 +498,8 @@ class MainWindow(QMainWindow):
         )
         answer = QMessageBox.question(
             self,
-            "Unsaved changes",
-            f"Save changes to {self.workspace.project.project_name}?",
+            tr("Unsaved changes"),
+            tr("Save changes to {name}?", name=self.workspace.project.project_name),
             buttons,
         )
         if answer == QMessageBox.StandardButton.Save:
@@ -448,12 +509,12 @@ class MainWindow(QMainWindow):
     def new_project(self) -> None:
         if self._confirm_discard():
             self.workspace.new()
-            self.notify("New project")
+            self.notify(tr("New project"))
 
     def open_project(self) -> None:
         if not self._confirm_discard():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Open project", "", PROJECT_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open project"), "", PROJECT_FILTER)
         if path:
             self.open_path(Path(path), confirm=False)
 
@@ -463,11 +524,11 @@ class MainWindow(QMainWindow):
         try:
             self.workspace.load(path)
         except ProjectFileError as error:
-            QMessageBox.warning(self, "Open project", str(error))
+            QMessageBox.warning(self, tr("Open project"), str(error))
             return False
         if remember:
             self.settings.add_recent(path)
-        self.notify(f"Opened {path.name}")
+        self.notify(tr("Opened {file}", file=path.name))
         return True
 
     def save_project(self) -> bool:
@@ -477,30 +538,33 @@ class MainWindow(QMainWindow):
 
     def save_project_as(self) -> bool:
         suggestion = f"{self.workspace.project.project_name}.ensim"
-        path, _ = QFileDialog.getSaveFileName(self, "Save project", suggestion, PROJECT_FILTER)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save project"), suggestion, PROJECT_FILTER)
         return bool(path) and self._save(Path(path))
 
     def _save(self, path: Path | None) -> bool:
         try:
             written = self.workspace.save(path)
         except ProjectFileError as error:
-            QMessageBox.warning(self, "Save project", str(error))
+            QMessageBox.warning(self, tr("Save project"), str(error))
             return False
         self.settings.add_recent(written)
         self._update_title()
-        self.notify(f"Saved {written.name}")
+        self.notify(tr("Saved {file}", file=written.name))
         return True
 
     def export_report(self) -> None:
         if self.workspace.result is None:
-            self.notify("Run the engine before exporting a report")
+            self.notify(tr("Run the engine before exporting a report"))
             return
         suggestion = f"{self.workspace.project.project_name}.html"
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export report",
+            tr("Export report"),
             suggestion,
-            "Web page with figures (*.html);;PDF with figures (*.pdf);;Markdown, text only (*.md)",
+            tr(
+                "Web page with figures (*.html);;PDF with figures (*.pdf);;"
+                "Markdown, text only (*.md)"
+            ),
         )
         if path:
             self.write_report(Path(path))
@@ -535,32 +599,34 @@ class MainWindow(QMainWindow):
             else:
                 report.write_report(self.workspace, path)
         except OSError as error:
-            self.notify(f"Report not written: {error}")
+            self.notify(tr("Report not written: {error}", error=error))
             return
-        self.notify(f"Report written to {path.name}")
+        self.notify(tr("Report written to {file}", file=path.name))
 
     def export_json(self) -> None:
         if self.workspace.result is None:
-            self.notify("Run the engine before exporting results")
+            self.notify(tr("Run the engine before exporting results"))
             return
         suggestion = f"{self.workspace.project.project_name}.json"
-        path, _ = QFileDialog.getSaveFileName(self, "Export results", suggestion, "JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("Export results"), suggestion, "JSON (*.json)"
+        )
         if path:
             from ..report import write_json
 
             write_json(self.workspace, Path(path))
-            self.notify(f"Results written to {Path(path).name}")
+            self.notify(tr("Results written to {file}", file=Path(path).name))
 
     def export_flight(self) -> None:
         if self.workspace.results.get("flight") is None:
-            self.notify("Fly the vehicle before exporting the flight")
+            self.notify(tr("Fly the vehicle before exporting the flight"))
             return
         suggestion = f"{self.workspace.project.project_name}_flight.csv"
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export flight",
+            tr("Export flight"),
             suggestion,
-            "Time histories, CSV (*.csv);;Track for map viewers, KML (*.kml)",
+            tr("Time histories, CSV (*.csv);;Track for map viewers, KML (*.kml)"),
         )
         if path:
             self.write_flight(Path(path))
@@ -576,32 +642,41 @@ class MainWindow(QMainWindow):
                 write_flight_kml(
                     flight, path, self.workspace.data.rocket.name, site.latitude, site.longitude
                 )
-                placed = ""
                 if (
                     flight.reference_frame == "local_enu"
                     and site.latitude == 0.0
                     and site.longitude == 0.0
                 ):
-                    placed = (
-                        ", placed at 0° N, 0° E: set the site latitude and longitude "
-                        "on the Flight page"
+                    self.notify(
+                        tr(
+                            "Track written to {file}, placed at 0° N, 0° E: set the site "
+                            "latitude and longitude on the Flight page",
+                            file=path.name,
+                        )
                     )
-                self.notify(f"Track written to {path.name}{placed}")
+                else:
+                    self.notify(tr("Track written to {file}", file=path.name))
             else:
                 write_flight_csv(flight, path)
-                self.notify(f"Flight written to {path.name}")
+                self.notify(tr("Flight written to {file}", file=path.name))
         except (OSError, ValueError) as error:
-            self.notify(f"Flight not exported: {error}")
+            self.notify(tr("Flight not exported: {error}", error=error))
 
     def about(self) -> None:
         QMessageBox.about(
             self,
-            "About EnSim",
+            tr("About EnSim"),
             f"<p><b>EnSim {__version__}</b></p>"
-            "<p>Liquid rocket engine analysis and six-degree-of-freedom flight simulation.</p>"
-            "<p>Chamber equilibrium by Gibbs minimisation with NASA Glenn thermodynamic data, "
-            "frozen nozzle expansion, Barrowman aerodynamics and a rigid-body flight model.</p>"
-            "<p>Mehmet Gümüş · MIT licence · "
+            "<p>"
+            + tr("Liquid rocket engine analysis and six-degree-of-freedom flight simulation.")
+            + "</p><p>"
+            + tr(
+                "Chamber equilibrium by Gibbs minimisation with NASA Glenn thermodynamic data, "
+                "frozen nozzle expansion, Barrowman aerodynamics and a rigid-body flight model."
+            )
+            + "</p><p>Mehmet Gümüş · "
+            + tr("MIT licence")
+            + " · "
             "<a href='https://github.com/SpaceEngineerSS/EnSim'>github.com/SpaceEngineerSS/EnSim</a></p>",
         )
 
@@ -613,6 +688,6 @@ class MainWindow(QMainWindow):
         self._autosave.stop()
         self.recovery.clear()
         if not self.tasks.shutdown(3000):
-            self.notify("Some calculations were still running at exit")
+            self.notify(tr("Some calculations were still running at exit"))
         self.log.detach()
         event.accept()

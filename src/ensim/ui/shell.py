@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import theme
+from .i18n import tr
 from .icons import icon, pixmap
 from .motion import ActivityLine
 
@@ -77,7 +78,7 @@ class Header(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(18, 0, 18, 0)
         layout.setSpacing(18)
-        self._project = QLabel("Untitled")
+        self._project = QLabel(tr("Untitled"))
         self._project.setObjectName("Title")
         self._summary = QLabel("")
         self._summary.setObjectName("Summary")
@@ -89,7 +90,7 @@ class Header(QFrame):
         layout.addWidget(self._state)
 
     def set_project(self, name: str, modified: bool) -> None:
-        self._project.setText(f"{name}{'  ·  edited' if modified else ''}")
+        self._project.setText(tr("{name}  ·  edited", name=name) if modified else name)
 
     def set_summary(self, text: str) -> None:
         self._summary.setText(text)
@@ -116,9 +117,9 @@ class StatusStrip(QFrame):
         outer.addWidget(self.activity)
         row = QHBoxLayout()
         row.setContentsMargins(14, 3, 10, 3)
-        self._message = QLabel("Ready")
+        self._message = QLabel(tr("Ready"))
         self._detail = QLabel("")
-        self._cancel = QPushButton("Cancel  Esc")
+        self._cancel = QPushButton(tr("Cancel  Esc"))
         self._cancel.setObjectName("Quiet")
         self._cancel.setVisible(False)
         self._cancel.clicked.connect(self.cancel_requested.emit)

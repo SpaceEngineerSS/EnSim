@@ -23,6 +23,7 @@ from ensim.core.project_manager import MAX_BOOSTERS, BoosterData
 from ensim.core.rocket import Booster, Rocket, check_stack
 from ensim.utils.units import Quantity, UnitSystem
 
+from ..i18n import tr
 from ..widgets.controls import Choice, Form, Metric, NumberField, connect_all, hint, quiet_button
 from .base import metric_row
 
@@ -53,14 +54,14 @@ class BoostersView(QWidget):
         top.setContentsMargins(18, 12, 18, 6)
         self.which = QComboBox()
         self.which.setMinimumWidth(190)
-        self.which.setToolTip("Boosters fire in this order; the first one is at the bottom")
-        self.add_button = QPushButton("Add booster")
+        self.which.setToolTip(tr("Boosters fire in this order; the first one is at the bottom"))
+        self.add_button = QPushButton(tr("Add booster"))
         self.add_button.clicked.connect(self.add)
-        self.remove_button = quiet_button("Remove", tooltip="Remove the booster shown")
+        self.remove_button = quiet_button(tr("Remove"), tooltip=tr("Remove the booster shown"))
         self.remove_button.clicked.connect(self.remove)
         self.engine_button = quiet_button(
-            "Use the engine result",
-            tooltip="Copy thrust, specific impulse and nozzle exit from the last engine run",
+            tr("Use the engine result"),
+            tooltip=tr("Copy thrust, specific impulse and nozzle exit from the last engine run"),
         )
         self.engine_button.clicked.connect(self.take_engine)
         top.addWidget(self.which)
@@ -70,107 +71,110 @@ class BoostersView(QWidget):
         top.addWidget(self.engine_button)
         layout.addLayout(top)
 
-        self.m_mass = Metric("Liftoff mass", mass)
-        self.m_tw = Metric("Thrust / weight", unit="", digits=3)
-        self.m_burn = Metric("First burn", unit="s", digits=3)
-        self.m_margin = Metric("Margin at liftoff", unit="cal", digits=3)
-        self.m_margin_dry = Metric("Margin, booster empty", unit="cal", digits=3)
-        self.m_descent = Metric("Descent drag area", Quantity.AREA, digits=3, units=area)
+        self.m_mass = Metric(tr("Liftoff mass"), mass)
+        self.m_tw = Metric(tr("Thrust / weight"), unit="", digits=3)
+        self.m_burn = Metric(tr("First burn"), unit="s", digits=3)
+        self.m_margin = Metric(tr("Margin at liftoff"), unit="cal", digits=3)
+        self.m_margin_dry = Metric(tr("Margin, booster empty"), unit="cal", digits=3)
+        self.m_descent = Metric(tr("Descent drag area"), Quantity.AREA, digits=3, units=area)
         self.metrics = metric_row(
             self.m_mass, self.m_tw, self.m_burn, self.m_margin, self.m_margin_dry, self.m_descent
         )
         layout.addWidget(self.metrics)
 
         airframe = Form()
-        airframe.heading("Airframe")
-        self.name = airframe.add("Name", QLineEdit())
+        airframe.heading(tr("Airframe"))
+        self.name = airframe.add(tr("Name"), QLineEdit())
         self.body_length = airframe.add(
-            "Length", NumberField(1.2, 0.05, 30.0, length, decimals=3, step=0.05)
+            tr("Length"), NumberField(1.2, 0.05, 30.0, length, decimals=3, step=0.05)
         )
         self.body_mass = airframe.add(
-            "Mass", NumberField(1.8, 0.0, 5000.0, mass, decimals=3, step=0.1)
+            tr("Mass"), NumberField(1.8, 0.0, 5000.0, mass, decimals=3, step=0.1)
         )
-        airframe.heading("Fins")
+        airframe.heading(tr("Fins"))
         self.fin_count = airframe.add(
-            "Count", Choice([("None", 0)] + [(str(n), n) for n in (3, 4, 5, 6, 8)])
+            tr("Count"), Choice([(tr("None"), 0)] + [(str(n), n) for n in (3, 4, 5, 6, 8)])
         )
         self.fin_root = airframe.add(
-            "Root chord", NumberField(0.30, 0.01, 3.0, length, decimals=3, step=0.01)
+            tr("Root chord"), NumberField(0.30, 0.01, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_tip = airframe.add(
-            "Tip chord", NumberField(0.12, 0.0, 3.0, length, decimals=3, step=0.01)
+            tr("Tip chord"), NumberField(0.12, 0.0, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_span = airframe.add(
-            "Span", NumberField(0.20, 0.01, 3.0, length, decimals=3, step=0.01)
+            tr("Span"), NumberField(0.20, 0.01, 3.0, length, decimals=3, step=0.01)
         )
         self.fin_sweep = airframe.add(
-            "Leading-edge sweep", NumberField(35.0, 0.0, 70.0, decimals=1, step=1.0, suffix="deg")
+            tr("Leading-edge sweep"),
+            NumberField(35.0, 0.0, 70.0, decimals=1, step=1.0, suffix="deg"),
         )
         self.fin_thickness = airframe.add(
-            "Thickness", NumberField(0.003, 0.0005, 0.2, length, decimals=4, step=0.0005)
+            tr("Thickness"), NumberField(0.003, 0.0005, 0.2, length, decimals=4, step=0.0005)
         )
         self.fin_profile = airframe.add(
-            "Edges",
+            tr("Edges"),
             Choice(
                 [
-                    ("Rounded", "rounded"),
-                    ("Square", "square"),
-                    ("Airfoil", "airfoil", "Rounded leading edge, tapered trailing edge"),
+                    (tr("Rounded"), "rounded"),
+                    (tr("Square"), "square"),
+                    (tr("Airfoil"), "airfoil", tr("Rounded leading edge, tapered trailing edge")),
                 ]
             ),
         )
         self.fin_mass = airframe.add(
-            "Mass (all fins)", NumberField(0.8, 0.0, 500.0, mass, decimals=3, step=0.05)
+            tr("Mass (all fins)"), NumberField(0.8, 0.0, 500.0, mass, decimals=3, step=0.05)
         )
 
         engine = Form()
-        engine.heading("Engine")
+        engine.heading(tr("Engine"))
         self.engine_mass = engine.add(
-            "Engine and tanks, dry", NumberField(2.5, 0.0, 50_000.0, mass, decimals=3, step=0.1)
+            tr("Engine and tanks, dry"), NumberField(2.5, 0.0, 50_000.0, mass, decimals=3, step=0.1)
         )
         self.tank_length = engine.add(
-            "Tank length", NumberField(0.8, 0.05, 30.0, length, decimals=3, step=0.01)
+            tr("Tank length"), NumberField(0.8, 0.05, 30.0, length, decimals=3, step=0.01)
         )
         self.propellant = engine.add(
-            "Propellant", NumberField(6.0, 0.01, 500_000.0, mass, decimals=3, step=0.1)
+            tr("Propellant"), NumberField(6.0, 0.01, 500_000.0, mass, decimals=3, step=0.1)
         )
         self.thrust = engine.add(
-            "Thrust, vacuum",
+            tr("Thrust, vacuum"),
             NumberField(1500.0, 1.0, 5e7, Quantity.FORCE, decimals=1, step=50.0, units=force),
         )
         self.isp = engine.add(
-            "Isp, vacuum", NumberField(240.0, 50.0, 500.0, decimals=1, step=1.0, suffix="s")
+            tr("Isp, vacuum"), NumberField(240.0, 50.0, 500.0, decimals=1, step=1.0, suffix="s")
         )
         self.burn_time = engine.add(
-            "Burn time",
+            tr("Burn time"),
             NumberField(0.0, 0.0, 2000.0, decimals=2, step=0.5, suffix="s"),
-            "0 burns until the tanks are empty; the engine stops then in any case",
+            tr("0 burns until the tanks are empty; the engine stops then in any case"),
         )
         self.exit_diameter = engine.add(
-            "Nozzle exit diameter",
+            tr("Nozzle exit diameter"),
             NumberField(0.06, 0.0, 5.0, length, decimals=4, step=0.005),
-            "For the thrust lost to ambient pressure and the base drag while burning",
+            tr("For the thrust lost to ambient pressure and the base drag while burning"),
         )
-        engine.heading("Sequence")
+        engine.heading(tr("Sequence"))
         self.separation_delay = engine.add(
-            "Separation after burnout",
+            tr("Separation after burnout"),
             NumberField(0.5, 0.0, 600.0, decimals=2, step=0.1, suffix="s"),
         )
         self.ignition_delay = engine.add(
-            "Next ignition after separation",
+            tr("Next ignition after separation"),
             NumberField(1.0, 0.0, 600.0, decimals=2, step=0.1, suffix="s"),
         )
-        engine.heading("Drag")
+        engine.heading(tr("Drag"))
         self.stack_cd = engine.add(
-            "Cd with this booster",
+            tr("Cd with this booster"),
             NumberField(0.5, 0.0, 3.0, decimals=3, step=0.01),
-            "Drag coefficient of the whole vehicle while this booster is attached; "
-            "used by the constant drag model only",
+            tr(
+                "Drag coefficient of the whole vehicle while this booster is attached; "
+                "used by the constant drag model only"
+            ),
         )
         self.descent_area = engine.add(
-            "Descent drag area",
+            tr("Descent drag area"),
             NumberField(0.0, 0.0, 500.0, Quantity.AREA, decimals=3, step=0.01, units=area),
-            "Cd times area of the dropped booster; 0 estimates it for a tumbling cylinder",
+            tr("Cd times area of the dropped booster; 0 estimates it for a tumbling cylinder"),
         )
 
         self._fields = [
@@ -244,7 +248,7 @@ class BoostersView(QWidget):
         if result is None or index < 0:
             return
         if result.vacuum.thrust is None or result.effective_exit_area is None:
-            self.workspace.message.emit("The engine result has no throat area, so no thrust")
+            self.workspace.message.emit(tr("The engine result has no throat area, so no thrust"))
             return
         self.workspace.update(
             f"boosters.{index}",
@@ -266,8 +270,11 @@ class BoostersView(QWidget):
         try:
             self.which.clear()
             for position, booster in enumerate(boosters):
-                order = "fires first" if position == 0 else f"fires {position + 1}."
-                self.which.addItem(f"{booster.name}  ({order})")
+                if position == 0:
+                    label = tr("{name}  (fires first)", name=booster.name)
+                else:
+                    label = tr("{name}  (fires {order}.)", name=booster.name, order=position + 1)
+                self.which.addItem(label)
             self.which.setCurrentIndex(index)
         finally:
             self._loading = False
@@ -287,9 +294,11 @@ class BoostersView(QWidget):
         self.metrics.setVisible(present)
         if not present:
             self.note.setText(
-                "The vehicle flies as a single stage. A booster is a stage of the same "
-                "diameter below it, with its own fins, tanks and engine; it fires first and "
-                "is dropped when spent."
+                tr(
+                    "The vehicle flies as a single stage. A booster is a stage of the same "
+                    "diameter below it, with its own fins, tanks and engine; it fires first and "
+                    "is dropped when spent."
+                )
             )
             return
         bd = boosters[index]
@@ -395,13 +404,15 @@ class BoostersView(QWidget):
         self.m_descent.set_value(shown.tumbling_drag_area if area is None else area)
         notes = []
         if thrust < liftoff * G0:
-            notes.append("Sea-level thrust of the first booster is below the liftoff weight.")
+            notes.append(tr("Sea-level thrust of the first booster is below the liftoff weight."))
         if full < 1.0:
-            notes.append("Margin below 1 caliber at liftoff: enlarge the booster fins.")
+            notes.append(tr("Margin below 1 caliber at liftoff: enlarge the booster fins."))
         if shown.descent_drag_area is None:
             notes.append(
-                "The dropped booster falls as a tumbling cylinder; set a descent drag area "
-                "for a parachute or a stable fall."
+                tr(
+                    "The dropped booster falls as a tumbling cylinder; set a descent drag area "
+                    "for a parachute or a stable fall."
+                )
             )
-        self.note.setText("  ".join(notes) or "Boosters fall as point masses after separation.")
+        self.note.setText("  ".join(notes) or tr("Boosters fall as point masses after separation."))
         return None

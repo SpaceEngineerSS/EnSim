@@ -40,6 +40,15 @@ class Settings:
         self._store.setValue("appearance/theme", value)
 
     @property
+    def language(self) -> str:
+        """Language code, or an empty text to follow the operating system."""
+        return self._get("appearance/language", "")
+
+    @language.setter
+    def language(self, value: str) -> None:
+        self._store.setValue("appearance/language", value)
+
+    @property
     def reduce_motion(self) -> bool:
         return self._get("appearance/reduce_motion", False, bool)
 
