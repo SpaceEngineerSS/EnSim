@@ -4,6 +4,97 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-19
+
+Corrections found by checking every result of the application against the
+other places the same number appears. Projects and scripts from 4.0.0 run
+unchanged; some results move slightly, as listed.
+
+### Results that change
+
+- **Flight thrust at altitude.** The flight subtracted back pressure times
+  the geometric exit area, the engine model back pressure times
+  `eta_cf * exit area`. Sea-level thrust in a flight was 0.5 % (kerolox
+  example) to 1.8 % (hydrogen example) below the Engine page. Both now use
+  `EngineResult.effective_exit_area`; the apogee of the documentation's
+  sounding-rocket example rises from 6112 m to 6145 m.
+- **Site altitude.** With the flat-Earth model the pad was always at sea
+  level, whatever *Site altitude* said. Air density, ambient pressure and
+  gravity now start from the site in both Earth models.
+- **`ensim run --flight`** ignored the project's azimuth, site altitude,
+  latitude, longitude and Earth model. It now flies exactly what the desktop
+  application flies (`ensim.core.project_manager.flight_arguments`).
+- **Uncertainty tab.** It propagated the constant-gamma ideal relations
+  without the efficiencies, so its nominal thrust and Isp were 3 to 9 % away
+  from the Engine page. It now runs on the engine model itself
+  (`propagate_engine_uncertainty`): mixture ratio, chamber pressure, throat
+  area and both efficiencies scatter, results are at the engine's ambient
+  pressure, and zero scatter returns the Engine page's numbers exactly.
+- **Nozzle area-ratio optimiser** in the application uses the engine model
+  (frozen nozzle, divergence loss, `eta_cf`) through the new
+  `optimize_expansion_ratio`, and says when the optimum would separate.
+- **Dispersion** flew every case with a fixed 0.02 s step. It now uses the
+  step and integrator chosen on the Flight page.
+
+### Fixed
+
+- Cool, fuel-rich chambers (below about 900 K, for instance LH2/LOX at
+  O/F 0.5 to 0.8) failed with "no root in the thermodynamic range". Trace
+  radicals were held above a mole fraction of 1e-35, which no equilibrium at
+  those temperatures satisfies. Results above 900 K are unchanged. A sweep of
+  840 operating points over every propellant pair (O/F 0.5 to 12, 2 to
+  250 bar) now solves without a failure.
+- Editing an engine input left the old result in place, and the flight,
+  cooling, uncertainty and optimisation studies went on using it without a
+  word. The header now says *Inputs changed, run again (F5)*, those studies
+  wait for a new run, the Flight page starts one itself, and reports and JSON
+  exports state when their engine results predate the inputs.
+- Project files are checked when opened. Text in a numeric field, NaN, a
+  negative mass or an impossible ratio is refused with the name of the field
+  and never reaches a solver as a `TypeError`.
+- Gravity-turn optimiser: the search started from one guess and stopped at
+  "positive directional derivative" with limits violated. It now scans the
+  parameter box first, finishes with a derivative-free polish, places the
+  pitch kick continuously in time, and reports in plain words what was
+  reached and which target or limit is out of reach. In the application the
+  problem is posed as burnout altitude and flight path angle under a
+  dynamic-pressure limit; the hidden 7.8 km/s and 6 g requirements are gone.
+- Engine design-point optimiser: stopped after 35 evaluations and reported
+  "did not fully converge" next to "optimization complete". It now runs to
+  convergence and says whether the target Isp is reachable inside the bounds.
+- Both radial acoustic modes were listed as "0R"; they are 1R and 2R.
+- Imperial units: cooling margins, the stage table and breakdown, sweep and
+  comparison tables, flight events, optimiser results, the status line and
+  chamber dimensions now follow the selected system. Large masses read
+  `1 239 000 lb`, not `1.239e+06 lb`.
+
+### Interface
+
+- Optimiser results have names and units; the propellant list uses the same
+  names as the Engine page.
+- Chamber and nozzle dimensions are shown in millimetres or inches.
+- The flight summary notes when a flight passes Mach 0.8, where the constant
+  drag coefficient and the Barrowman centre of pressure are extrapolated.
+- The Vehicle page distinguishes "engine not run" from "no choked flow at
+  sea level".
+- Smaller things: the dispersion legend draws lines for CEP and ellipse, the
+  angle-of-attack axis is no longer stretched by the last metre before
+  touchdown, orbit reference lines no longer cross the stage labels, coolant
+  names match the propellant names.
+
+### Library
+
+- New: `EngineResult.effective_exit_area`,
+  `ensim.core.project_manager.flight_arguments`,
+  `ensim.core.engine_uq.propagate_engine_uncertainty` and
+  `EngineUncertainty`, `ensim.core.optimization.optimize_expansion_ratio`.
+- `TrajectoryConstraints.target_velocity` and `target_flight_path_angle`
+  accept `None` to leave that quantity free.
+- `simulate_flight_6dof` rejects a launch altitude that is not finite or is
+  below -500 m.
+- `EngineUQAnalyzer` and `optimize_nozzle_expansion_ratio`, the
+  constant-gamma versions, are unchanged and still available.
+
 ## [4.0.0] - 2026-10-13
 
 A rebuild. The physics was checked line by line against its sources, the
@@ -148,7 +239,8 @@ results differ: see [Moving to 4.0](https://spaceengineerss.github.io/EnSim/migr
 - Initial open-source release with thermochemistry, ideal nozzle performance,
   PyQt6 interface, plotting and project export.
 
-[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.1...HEAD
+[4.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v3.0.1...v4.0.0
 [3.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v2.0.0...v3.0.0

@@ -54,6 +54,8 @@
 ::: ensim.core.engine_uq
     options:
       members:
+        - propagate_engine_uncertainty
+        - EngineUncertainty
+        - EngineUQResult
         - EngineUQInput
         - EngineUQAnalyzer
-        - EngineUQResult

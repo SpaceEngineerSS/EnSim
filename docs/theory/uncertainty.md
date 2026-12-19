@@ -21,7 +21,6 @@ Other inputs:
 
 | Input | Distribution |
 |---|---|
-| Gamma (engine) | Normal, truncated to $1<\gamma<2$ |
 | Rail elevation | Normal about the nominal value |
 | Fin misalignment | Uniform in $[-\delta,\delta]$ |
 | Wind speed | Normal, truncated at zero |
@@ -32,15 +31,38 @@ for a given total impulse for instance, the spread will be overstated.
 
 ## Engine uncertainty
 
-Chamber pressure, throat area and gamma are drawn around the last engine
-result and pushed through the constant-$\gamma$ nozzle relations with the
-chamber temperature and molar mass held fixed. The output is the distribution of
-thrust and Isp. With a minimum thrust set, the share of samples above it is
-reported as reliability.
+Chamber pressure, throat area, mixture ratio and the two efficiencies are
+drawn around the last engine run and pushed through the same model as the
+Engine page: chamber equilibrium, frozen nozzle, $\eta_{c^*}$ and $\eta_{C_F}$,
+at the ambient pressure of that run. With every scatter set to zero the study
+returns the Engine page's operating point exactly.
 
-Samples where the nozzle cannot be evaluated are counted as failed and left
-out of the statistics; they are never replaced with the nominal value. The
-result states attempted, valid and failed counts.
+One equilibrium per sample would take minutes, and it is not needed. The
+chemistry enters through two smooth functions of mixture ratio and chamber
+pressure, the ideal $c^*$ and the ideal vacuum thrust coefficient
+$C_{F,\mathrm{vac}}$. They are solved on a 5 by 5 Chebyshev grid spanning five
+standard deviations either side of the nominal point and interpolated. The
+rest is closed form:
+
+$$
+C_F = \eta_{C_F}\left(C_{F,\mathrm{vac}} - \frac{p_a\,\varepsilon}{p_c}\right),
+\qquad F = C_F\,p_c\,A_t,
+\qquad I_{sp} = \frac{C_F\,\eta_{c^*}\,c^*}{g_0}.
+$$
+
+Six of the drawn samples are then solved outright. If the interpolation is off
+by more than 0.1 % on any of them the grid is refined to 9 by 9, and the
+largest disagreement is shown next to the result. Scatter in chamber pressure
+and mixture ratio is limited to 15 %, the range over which this check has
+been found to hold.
+
+With a minimum thrust set, the share of samples above it is reported as
+reliability. Samples without positive thrust are counted as failed and left out
+of the statistics; they are never replaced with the nominal value.
+
+The older `EngineUQAnalyzer` class, which varies gamma in the constant-$\gamma$
+relations and ignores the efficiencies, is still in the library for scripts
+that use it. The desktop app no longer does.
 
 ## Flight dispersion
 

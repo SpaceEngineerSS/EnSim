@@ -58,7 +58,14 @@ $$
 F_T=F_\text{vac}-p_a(h)\,A_e,
 $$
 
-with mass flow $\dot m=F_\text{vac}/(I_{sp,\text{vac}}g_0)$. The vehicle stays on
+with mass flow $\dot m=F_\text{vac}/(I_{sp,\text{vac}}g_0)$. For this to
+reproduce the engine's thrust at every altitude, $A_e$ has to be the area the
+engine model itself multiplies the back pressure with,
+$A_e=\eta_{C_F}\,\varepsilon\,A_t$. The desktop application and `ensim run`
+pass exactly that (`EngineResult.effective_exit_area`); 4.0.0 passed the
+geometric exit area and lost up to 2 % of sea-level thrust for engines with
+$\eta_{C_F}<1$. The ambient pressure $p_a$ is taken at the true altitude, pad
+elevation included. The vehicle stays on
 the pad until thrust exceeds the weight component along the rail; if it never
 does, the run stops with the two numbers in the message.
 

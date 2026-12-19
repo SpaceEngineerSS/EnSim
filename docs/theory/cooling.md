@@ -15,7 +15,14 @@ It is not a thermal certification of a chamber.
 The wall is the chamber contour from the last engine run, divided into
 stations. At each station the local area ratio gives a Mach number from the
 one-dimensional relation with the chamber $\gamma_f$, subsonic upstream of the
-throat and supersonic downstream. The gas drives heat into the wall at its
+throat and supersonic downstream. This is simpler than the variable-$c_p$
+expansion behind the performance numbers. The two agree to better than 0.1 %
+at the throat, where the heat flux peaks, and drift apart toward the exit: for
+the methane example, at its area ratio of 35, the cooling model's static
+temperature is 1352 K against 1210 K from the frozen expansion, and its Mach
+number 4.12 against 4.23. The recovery temperature that drives the heat flux
+moves by less than 2 % for that difference in Mach number, well inside the
+uncertainty of the Bartz correlation. The gas drives heat into the wall at its
 recovery temperature,
 
 $$

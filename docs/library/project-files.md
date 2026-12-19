@@ -4,6 +4,13 @@ An `.ensim` file is JSON with one object per section. Every field is optional:
 missing fields take their defaults, and fields EnSim does not know are ignored,
 so a file written by a newer version still opens.
 
+Values are checked when the file is opened. A number that is text, missing its
+sign or outside its physical range (a negative mass, an area ratio of one, an
+efficiency above one, a launch angle past vertical) stops the load with a
+message that names the field, for example
+`engine.expansion_ratio must be greater than 1; the file has 1`. The cached
+`results` are only a convenience and are dropped if they make no sense.
+
 ```json
 {
   "meta": {"version": "4.0", "created": "2026-10-13T09:00:00", "modified": "…"},

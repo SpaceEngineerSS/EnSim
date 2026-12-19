@@ -3,6 +3,11 @@
 The Engine page turns an operating point into chamber state and nozzle
 performance. `F5` runs it; one point takes about a tenth of a second.
 
+Results always belong to a run, not to the fields. After an input is edited the
+header reads *Inputs changed, run again (F5)*, and the studies that build on
+the engine (cooling, uncertainty, the nozzle optimiser, the dispersion) decline
+to start until it has been run again; the Flight page runs it for you.
+
 <figure markdown>
 ![Engine, performance view](../assets/screens/engine_performance.png)
 </figure>

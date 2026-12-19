@@ -9,7 +9,11 @@ A converged answer is not a safe design.
 
 ## Thermochemistry
 
-- Ideal-gas products. No condensed phases (soot, metal oxides), no ions.
+- Ideal-gas products. No condensed phases (soot, metal oxides, liquid water),
+  no ions. Very fuel-rich mixtures still solve, down to chamber temperatures of
+  a few hundred kelvin, but a real kerosene mixture there would be full of
+  soot and a real hydrogen mixture would condense its steam; below about
+  600 K read the numbers as a gas-only idealisation.
 - Only species in the packaged NASA Glenn set can form. That covers the C, H, O,
   N chemistry of the listed propellants.
 - The chamber reaches equilibrium. Injector mixing, atomisation and
@@ -71,8 +75,9 @@ A converged answer is not a safe design.
 ## Uncertainty and optimisation
 
 - Inputs are independent. Correlated scatter is not represented.
-- The engine uncertainty study uses constant-$\gamma$ nozzle relations around
-  the last result, not the full equilibrium solution.
+- The engine uncertainty study interpolates the full engine model in mixture
+  ratio and chamber pressure. The interpolation error is checked on every run
+  and reported; scatter above 15 % in either is refused.
 - Optimisers search the objective they are given. They know nothing about
   manufacturability, stability, structures or range safety.
 

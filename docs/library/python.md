@@ -83,17 +83,23 @@ flight = simulate_flight_6dof(
     thrust_vac=motor.vacuum.thrust,
     isp_vac=motor.vacuum.isp,
     burn_time=burn,
-    exit_area=1.4e-4 * 4,                   # for the ambient-pressure thrust loss
+    exit_area=motor.effective_exit_area,    # for the ambient-pressure thrust loss
     launch_angle_deg=87,
     wind_speed=4, wind_direction_deg=270,
     drogue_diameter=0.45, chute_diameter=1.5,
     deploy_at_apogee=False, main_deploy_altitude_m=300,
     max_time=600,
 )
-flight.apogee_altitude, flight.apogee_time   # 6112 m, 36.8 s
+flight.apogee_altitude, flight.apogee_time   # 6145 m, 36.9 s
 flight.max_mach                              # 1.14
-flight.landing_x, flight.landing_y           # -1112 m east, 1165 m north
+flight.landing_x, flight.landing_y           # -1098 m east, 1166 m north
 ```
+
+`effective_exit_area` is the nozzle exit area times the thrust-coefficient
+efficiency, so that the flight's thrust at any altitude is the engine's own:
+`thrust_vac - p * motor.effective_exit_area` equals
+`motor.performance_at(p).thrust`. `launch_altitude_m` raises the pad above sea
+level; the air and the back pressure then start from that altitude.
 
 The result holds full time histories (`time`, `position_z`, `mach`,
 `angle_of_attack`, `thrust`, …) at `output_dt` spacing. Pass
@@ -107,14 +113,14 @@ from ensim.core.monte_carlo import DispersionConfig, run_monte_carlo
 
 study = run_monte_carlo(
     rocket, motor.vacuum.thrust, motor.vacuum.isp, burn,
-    exit_area=1.4e-4 * 4,
+    exit_area=motor.effective_exit_area,
     config=DispersionConfig(num_simulations=50, seed=1),
     launch_angle_deg=87, chute_diameter=1.5, deploy_at_apogee=False,
     flight_options={"drogue_diameter": 0.45, "main_deploy_altitude_m": 300},
     max_time=600,
 )
-study.n_landed, study.cep_radius            # 50, 1840 m
-study.apogee_mean, study.apogee_std         # 5690 m, 991 m
+study.n_landed, study.cep_radius            # 50, 1844 m
+study.apogee_mean, study.apogee_std         # 5717 m, 992 m
 ```
 
 `n_workers` in the configuration sets the number of processes; `1` runs in the
