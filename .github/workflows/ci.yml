@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install "ruff>=0.6"
+      - run: python -m pip install "ruff==0.17.8"
       - run: python -m ruff check src tests scripts .github/pyinstaller-hooks main.py
       - run: python -m ruff format --check src tests scripts .github/pyinstaller-hooks main.py
 
