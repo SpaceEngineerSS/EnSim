@@ -217,16 +217,19 @@ def optimize_gravity_turn(
         scipy_constraints.append(
             {
                 "type": "ineq",
-                "fun": lambda x: 1.0
-                - evaluate(x).max_dynamic_pressure / max(constraints.max_dynamic_pressure, 1.0),
+                "fun": lambda x: (
+                    1.0
+                    - evaluate(x).max_dynamic_pressure / max(constraints.max_dynamic_pressure, 1.0)
+                ),
             }
         )
     if np.isfinite(constraints.max_acceleration):
         scipy_constraints.append(
             {
                 "type": "ineq",
-                "fun": lambda x: 1.0
-                - evaluate(x).max_acceleration / max(constraints.max_acceleration, 1.0),
+                "fun": lambda x: (
+                    1.0 - evaluate(x).max_acceleration / max(constraints.max_acceleration, 1.0)
+                ),
             }
         )
 
