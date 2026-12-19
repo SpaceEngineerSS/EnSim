@@ -483,3 +483,73 @@ def test_undo_and_redo_of_project_inputs(example, qapp, monkeypatch):
     ws.project._modified = False
     win.new_project()
     assert not win.undo_action.isEnabled() and not ws._undo
+
+
+def test_a_propellant_of_ones_own_on_the_engine_page(example, qapp, tmp_path, monkeypatch):
+    from ensim.core import propellants
+    from ensim.core.propellants import custom_propellant, register_propellant
+    from ensim.ui.sections.engine import _DEFINE
+    from ensim.ui.widgets.propellant_dialog import PropellantDialog
+
+    win = example
+    win.show_section(0)
+    qapp.processEvents()
+    engine = win.sections[0]
+    try:
+        # The dialog checks the entry and reports what is wrong with it
+        dialog = PropellantDialog("fuel", None, win)
+        dialog.key.setText("LOX")
+        dialog.formula.setText("C3H8O")
+        dialog.enthalpy.setValue(-318.1)
+        assert "60.09" in dialog.summary.text() or "60.10" in dialog.summary.text()
+        dialog.accept()
+        assert "built-in" in dialog.problem.text() and dialog.propellant is None
+        dialog.key.setText("ipa")
+        dialog.name.setText("Isopropanol")
+        dialog.accept()
+        assert dialog.propellant.key == "IPA" and "IPA" in propellants.PROPELLANTS
+
+        # Cancelling "Define…" leaves the project's fuel selected
+        monkeypatch.setattr(engine, "_ask_propellant", lambda role, existing: None)
+        engine.fuel.set_value(_DEFINE)
+        engine._propellant_picked("fuel")
+        assert engine.fuel.value() == "RP-1" and win.workspace.data.engine.fuel == "RP-1"
+
+        # Defining one selects it, lists it, and the engine runs on it
+        monkeypatch.setattr(engine, "_ask_propellant", lambda role, existing: dialog.propellant)
+        engine.fuel.set_value(_DEFINE)
+        engine._propellant_picked("fuel")
+        assert win.workspace.data.engine.fuel == "IPA"
+        assert engine.fuel.value() == "IPA" and engine.oxidizer.findData("IPA") < 0
+        engine.of_ratio.setValue(1.6)
+        win.run_current()
+        qapp.processEvents()
+        first = win.workspace.result
+        assert first is not None and first.inputs.fuel == "IPA"
+        assert win.workspace.engine_is_current()
+
+        # Editing the definition under the same key outdates the result
+        seen = []
+
+        def edit(role, existing):
+            seen.append(existing)
+            return register_propellant(custom_propellant("IPA", "fuel", "C3H8O", -250.0))
+
+        monkeypatch.setattr(engine, "_ask_propellant", edit)
+        engine.fuel.set_value(_DEFINE)
+        engine._propellant_picked("fuel")
+        assert seen[0] is dialog.propellant  # opened on the current one
+        assert not win.workspace.engine_is_current()
+        win.run_current()
+        qapp.processEvents()
+        assert win.workspace.result.chamber_temperature > first.chamber_temperature
+
+        # It travels with the project
+        path = win.workspace.project.save(tmp_path / "ipa")
+        del propellants.PROPELLANTS["IPA"]
+        assert win.open_path(path, confirm=False)
+        qapp.processEvents()
+        assert engine.fuel.value() == "IPA"
+        assert propellants.PROPELLANTS["IPA"].molar_enthalpy == pytest.approx(-250e3)
+    finally:
+        propellants.PROPELLANTS.pop("IPA", None)

@@ -10,7 +10,14 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QPushButton, QSplitter, QV
 
 from ensim.core.constants import P_ATM
 from ensim.core.presets import ENGINE_PRESETS
-from ensim.core.propellants import FUELS, OXIDIZERS, PROPELLANTS
+from ensim.core.propellants import (
+    BUILTIN,
+    FUELS,
+    OXIDIZERS,
+    PROPELLANTS,
+    Propellant,
+    custom_propellants,
+)
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
@@ -23,12 +30,18 @@ if TYPE_CHECKING:
     from ensim.core.engine import EngineResult
 
 
-def _propellant_items(keys) -> list[tuple[str, str, str]]:
+_DEFINE = "\x00define"  # list entry that opens the dialog for a propellant of one's own
+
+
+def _propellant_items(keys, role: str) -> list[tuple[str, str, str]]:
     items = []
-    for key in keys:
+    for key in (*keys, *(p.key for p in custom_propellants(role))):
         p = PROPELLANTS[key]
         state = f"liquid at {p.temperature:.1f} K" if p.phase == "liquid" else "vapour at 298 K"
+        if key not in BUILTIN:
+            state = f"{p.formula}, {p.molar_enthalpy / 1000.0:g} kJ/mol at {p.temperature:g} K"
         items.append((key, key, f"{p.name}, {state}"))
+    items.append(("Define…", _DEFINE, "A propellant of your own: formula and enthalpy"))
     return items
 
 
@@ -51,8 +64,10 @@ class EngineSection(Section):
         self.preset.currentIndexChanged.connect(self._apply_preset)
 
         form.heading("Propellants")
-        self.fuel = form.add("Fuel", Choice(_propellant_items(FUELS)))
-        self.oxidizer = form.add("Oxidizer", Choice(_propellant_items(OXIDIZERS)))
+        self.fuel = form.add("Fuel", Choice(_propellant_items(FUELS, "fuel")))
+        self.oxidizer = form.add("Oxidizer", Choice(_propellant_items(OXIDIZERS, "oxidizer")))
+        self.fuel.activated.connect(lambda _i: self._propellant_picked("fuel"))
+        self.oxidizer.activated.connect(lambda _i: self._propellant_picked("oxidizer"))
         self.of_ratio = form.add(
             "O/F (mass)",
             NumberField(2.6, 0.2, 30.0, decimals=3, step=0.1),
@@ -187,8 +202,7 @@ class EngineSection(Section):
         e = self.workspace.data.engine
         self._loading = True
         try:
-            self.fuel.set_value(e.fuel)
-            self.oxidizer.set_value(e.oxidizer)
+            self._fill_propellants()
             self.of_ratio.set_value_si(e.of_ratio)
             self.pc.set_value_si(e.chamber_pressure_bar * 1e5)
             self.throat.set_value_si(e.throat_area_cm2 * 1e-4)
@@ -203,8 +217,54 @@ class EngineSection(Section):
             self._loading = False
         self._clear_results()
 
+    # propellants of the user's own
+
+    def _fill_propellants(self) -> None:
+        """Rebuild both lists from the built-in and the registered propellants."""
+        engine = self.workspace.data.engine
+        for choice, keys, role, current in (
+            (self.fuel, FUELS, "fuel", engine.fuel),
+            (self.oxidizer, OXIDIZERS, "oxidizer", engine.oxidizer),
+        ):
+            choice.blockSignals(True)
+            choice.clear()
+            for label, data, tooltip in _propellant_items(keys, role):
+                choice.addItem(label, data)
+                choice.setItemData(choice.count() - 1, tooltip, Qt.ItemDataRole.ToolTipRole)
+            choice.set_value(current.upper() if current.upper() in PROPELLANTS else current)
+            choice.blockSignals(False)
+
+    def _ask_propellant(self, role: str, existing: Propellant | None) -> Propellant | None:
+        from ..widgets.propellant_dialog import PropellantDialog
+
+        dialog = PropellantDialog(role, existing, self)
+        return dialog.propellant if dialog.exec() else None
+
+    def _propellant_picked(self, role: str) -> None:
+        choice = self.fuel if role == "fuel" else self.oxidizer
+        if choice.value() != _DEFINE:
+            return
+        engine = self.workspace.data.engine
+        current = (engine.fuel if role == "fuel" else engine.oxidizer).upper()
+        # With a custom propellant selected, the dialog opens on it for editing
+        existing = PROPELLANTS.get(current) if current not in BUILTIN else None
+        self.use_propellant(role, self._ask_propellant(role, existing))
+
+    def use_propellant(self, role: str, propellant: Propellant | None) -> None:
+        """Select a registered custom propellant, or go back to the project's on None."""
+        self._fill_propellants()
+        if propellant is None:
+            return
+        choice = self.fuel if role == "fuel" else self.oxidizer
+        choice.blockSignals(True)
+        choice.set_value(propellant.key)
+        choice.blockSignals(False)
+        self._store()
+        # The same key with a new definition is a change too
+        self.workspace.propellant_redefined()
+
     def _store(self) -> None:
-        if self._loading:
+        if self._loading or _DEFINE in (self.fuel.value(), self.oxidizer.value()):
             return
         self.workspace.update(
             "engine",

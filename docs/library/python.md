@@ -30,6 +30,21 @@ storage state: `LH2`, `LCH4`, `RP-1`, `N2H4`, `MMH`, `UDMH`, `ETHANOL`, `LOX`,
 `NTO`, `HTP`, `N2O`. Any other name is looked up in the thermodynamic database
 and treated as a gas at 298.15 K (or at `fuel_temperature`).
 
+A propellant of your own is registered once and then used by its key:
+
+```python
+from ensim.core.propellants import custom_propellant, register_propellant
+
+register_propellant(custom_propellant(
+    "IPA", "fuel", "C3H8O", enthalpy_kj_mol=-318.1, name="Isopropanol",
+))
+analyze_engine(EngineInputs("IPA", "LOX", 1.6, 20e5, 8.0)).vacuum.isp   # 289.6 s
+```
+
+The formula may hold C, H, N and O, with fractional counts for a blend. The
+enthalpy is that of one mole as loaded, on the scale where the elements at
+298.15 K are zero.
+
 The result carries three operating points, `vacuum`, `sea_level` (or `None`
 when the nozzle cannot run choked at one atmosphere) and `operating` at
 `inputs.ambient_pressure`. `engine.to_dict()` gives plain JSON.

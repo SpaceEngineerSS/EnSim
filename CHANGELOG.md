@@ -34,6 +34,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   In the library: `ensim.core.wind.WindProfile` and
   `simulate_flight_6dof(..., wind_profile=...)`.
 
+- Propellants of your own. *Define…* in the fuel and oxidizer lists of the
+  Engine page takes a key, a formula from C, H, N and O, an enthalpy and a
+  storage temperature, checks them, and adds the propellant to the list. A
+  project stores the definitions it uses. In the library:
+  `custom_propellant` and `register_propellant` in `ensim.core.propellants`.
 - Undo and redo for the inputs of a project (Ctrl+Z, Ctrl+Y), across the
   engine, vehicle, recovery and site pages. Quick steps of one field count as
   one change.

@@ -218,8 +218,29 @@ class Workspace(QObject):
         )
 
     def _engine_key(self) -> tuple:
+        from ensim.core.propellants import PROPELLANTS
+
         engine = self.data.engine
-        return (self.engine_inputs(), engine.contraction_ratio, engine.characteristic_length)
+        # The definitions too: a custom propellant can be redefined under its key
+        definitions = (
+            PROPELLANTS.get(engine.fuel.upper()),
+            PROPELLANTS.get(engine.oxidizer.upper()),
+        )
+        return (
+            self.engine_inputs(),
+            engine.contraction_ratio,
+            engine.characteristic_length,
+            definitions,
+        )
+
+    def propellant_redefined(self) -> None:
+        """A custom propellant in use changed: the project and the result are affected."""
+        was = self.project.is_modified
+        self.project.mark_modified()
+        if not was:
+            self.modified_changed.emit(True)
+        if self.result is not None:
+            self.engine_outdated.emit(not self.engine_is_current())
 
     def engine_is_current(self) -> bool:
         """True if the engine result belongs to the inputs now in the project."""
@@ -251,7 +272,7 @@ class Workspace(QObject):
         except ValueError as error:
             self.engine_failed.emit(str(error))
             return
-        geometry = key[1:]
+        geometry = key[1:3]
         self.engine_started.emit()
         self.tasks.submit(
             "engine",

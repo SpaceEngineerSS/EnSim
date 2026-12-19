@@ -26,3 +26,6 @@ to the current keys.
       members:
         - Propellant
         - get_propellant
+        - custom_propellant
+        - register_propellant
+        - custom_propellants

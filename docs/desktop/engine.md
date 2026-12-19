@@ -17,7 +17,7 @@ to start until it has been run again; the Flight page runs it for you.
 | Input | Meaning |
 |---|---|
 | Preset | Loads a reference operating point. Editing any field returns it to *Custom*. |
-| Fuel, Oxidizer | Propellants in their storage state. LH2, LCH4 and LOX enter at their boiling points; RP-1, the hydrazines, NTO and HTP as liquids at 298 K. Hover a name for details. |
+| Fuel, Oxidizer | Propellants in their storage state. LH2, LCH4 and LOX enter at their boiling points; RP-1, the hydrazines, NTO and HTP as liquids at 298 K. Hover a name for details. *Define…* at the end of each list adds a propellant of your own; see [your own propellants](#your-own-propellants). |
 | O/F | Oxidizer-to-fuel **mass** ratio. |
 | Chamber pressure | Stagnation pressure at the injector end. |
 | Throat area | Sets thrust and mass flow. Isp and c* do not depend on it. |
@@ -26,6 +26,32 @@ to start until it has been run again; the Flight page runs it for you.
 | Ambient pressure | Back pressure for the *Operating* column. Vacuum and sea level are always shown as well. |
 | Divergence half-angle | Momentum thrust is multiplied by (1 + cos α) / 2. Set 0 for an ideal contoured nozzle. |
 | c* and Cf efficiency | Multipliers on the ideal characteristic velocity and thrust coefficient. Typical values are 0.95-0.99. |
+
+## Your own propellants
+
+*Define…* in the fuel or oxidizer list opens a small form:
+
+| Field | Meaning |
+|---|---|
+| Key | The short name shown in lists and written to files, such as `IPA`. |
+| Formula | One mole of the propellant, from C, H, N and O: `C3H8O`. Counts may be fractional. |
+| Enthalpy | Of that mole as loaded, in kJ/mol, on the scale where the elements at 298.15 K are zero. For a liquid stored at room temperature this is its standard enthalpy of formation. For a colder liquid, subtract the heat needed to bring it to 298 K. |
+| Stored at | The temperature the enthalpy belongs to. |
+
+The form shows the molar mass and the enthalpy per kilogram once the entry is
+valid. The propellant then appears in the list for this session and is saved
+inside every project that burns it. Choosing *Define…* while one of your own
+is selected opens it for editing.
+
+A blend is entered as one mole of the mixture. For 75 % ethanol and 25 % water
+by mass the mole fraction of ethanol is 0.540, so the formula is
+`C1.0797H4.1594O` and the enthalpy
+0.540 × (−277.51) + 0.460 × (−285.83) = −281.34 kJ/mol.
+
+Other elements are refused: the product species in the database cover
+carbon, hydrogen, nitrogen and oxygen, and an equilibrium without the right
+products would be wrong without saying so. Cooling uses the coolant table,
+so a fuel of your own needs a coolant chosen by hand.
 
 ## Views
 

@@ -21,7 +21,14 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from ensim.core.drag import DRAG_MODELS, FIN_PROFILES
-from ensim.core.propellants import LEGACY_NAMES
+from ensim.core.propellants import (
+    BUILTIN,
+    LEGACY_NAMES,
+    PROPELLANTS,
+    propellant_from_record,
+    propellant_record,
+    register_propellant,
+)
 from ensim.core.recovery import DeployTrigger, Parachute
 from ensim.core.rocket import BodyTube, EngineMount, Fin, FinSet, NoseCone, NoseShape, Rocket
 from ensim.core.wind import WindProfile
@@ -308,7 +315,16 @@ class ProjectManager:
         return self.data
 
     def to_dict(self) -> dict[str, Any]:
+        # A project carries the definitions of the custom propellants it burns
+        custom = [
+            propellant_record(PROPELLANTS[key])
+            for key in dict.fromkeys(
+                (self.data.engine.fuel.upper(), self.data.engine.oxidizer.upper())
+            )
+            if key in PROPELLANTS and key not in BUILTIN
+        ]
         return {
+            **({"propellants": custom} if custom else {}),
             "meta": {
                 "version": FORMAT_VERSION,
                 "created": self.data.created,
@@ -400,6 +416,15 @@ class ProjectManager:
             data.last_isp_vacuum = _optional_number(results.get("isp_vacuum"))
             data.last_thrust = _optional_number(results.get("thrust"))
             data.last_apogee = _optional_number(results.get("apogee"))
+
+        records = raw.get("propellants") or []
+        if not isinstance(records, list):
+            raise ProjectFileError("Section 'propellants' must be a list")
+        for record in records:
+            try:
+                register_propellant(propellant_from_record(record))
+            except ValueError as error:
+                raise ProjectFileError(f"propellants: {error}") from None
 
         try:
             NoseShape(data.rocket.nose_shape.lower())

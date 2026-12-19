@@ -32,6 +32,10 @@ message that names the field, for example
 }
 ```
 
+A project that burns a propellant of your own carries its definition in a
+top-level `propellants` list, with `key`, `role`, `formula`, `enthalpy_kj_mol`,
+`temperature` and `name` for each, and registers it when the file is opened.
+
 `rocket.drag_model` is `"constant"` (the default, and what files from before
 4.1 mean) or `"geometry"`; the geometry model also reads
 `surface_roughness_um`, `fin_thickness` and `fin_profile` (`rounded`, `square`
