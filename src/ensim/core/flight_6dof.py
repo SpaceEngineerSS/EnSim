@@ -32,7 +32,7 @@ References:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -70,6 +70,7 @@ from ensim.core.math_utils import (
 from ensim.core.mission import atmosphere_properties
 from ensim.core.rocket import Rocket
 from ensim.core.types import SimulationCancelled
+from ensim.core.wind import WindProfile
 from ensim.utils.numba_support import jit
 
 R_EARTH = EARTH_RADIUS_MEAN
@@ -477,7 +478,8 @@ _P_EXIT_PRESSURE = 22  # Pa, <= 0 when unknown
 _P_REF_DIAMETER = 23  # m
 _P_DAMPING = 24  # 1.0 to include pitch and yaw damping
 _P_POWERED = 25  # 1.0 while the engine burns; the integrator switches it between steps
-_P_SIZE = 26
+_P_WIND_LEVELS = 26  # rows of the wind table appended after the fixed entries, 0 for none
+_P_SIZE = 27  # fixed entries; a wind table follows as (height, east, north) triples
 
 _WIND_REFERENCE_HEIGHT = 10.0  # m, anemometer height for the surface wind
 _WIND_SHEAR_EXPONENT = 1.0 / 7.0  # neutral-stability power law
@@ -548,16 +550,38 @@ def _flight_evaluate(
         vel_enu = v.copy()
         g = calculate_gravity_vector(air_altitude)
 
-    wind_height = min(max(height, 0.0), p[_P_WIND_TOP])
-    if wind_height > 0.0:
-        wind_speed = (
-            p[_P_WIND_SPEED] * (wind_height / _WIND_REFERENCE_HEIGHT) ** _WIND_SHEAR_EXPONENT
-        )
+    levels = int(p[_P_WIND_LEVELS])
+    if levels > 0:
+        # Measured profile: components interpolated between levels, held outside
+        above_ground = max(height, 0.0)
+        last = _P_SIZE + 3 * (levels - 1)
+        if above_ground <= p[_P_SIZE]:
+            wind_enu = np.array([p[_P_SIZE + 1], p[_P_SIZE + 2], 0.0])
+        elif above_ground >= p[last]:
+            wind_enu = np.array([p[last + 1], p[last + 2], 0.0])
+        else:
+            row = _P_SIZE
+            while p[row + 3] < above_ground:
+                row += 3
+            weight = (above_ground - p[row]) / (p[row + 3] - p[row])
+            wind_enu = np.array(
+                [
+                    p[row + 1] + weight * (p[row + 4] - p[row + 1]),
+                    p[row + 2] + weight * (p[row + 5] - p[row + 2]),
+                    0.0,
+                ]
+            )
     else:
-        wind_speed = 0.0
-    wind_enu = np.array(
-        [wind_speed * np.sin(p[_P_WIND_TO]), wind_speed * np.cos(p[_P_WIND_TO]), 0.0]
-    )
+        wind_height = min(max(height, 0.0), p[_P_WIND_TOP])
+        if wind_height > 0.0:
+            wind_speed = (
+                p[_P_WIND_SPEED] * (wind_height / _WIND_REFERENCE_HEIGHT) ** _WIND_SHEAR_EXPONENT
+            )
+        else:
+            wind_speed = 0.0
+        wind_enu = np.array(
+            [wind_speed * np.sin(p[_P_WIND_TO]), wind_speed * np.cos(p[_P_WIND_TO]), 0.0]
+        )
     if earth_mode:
         wind_inertial = ecef_to_eci_matrix(t) @ (c_enu.T @ wind_enu)
         v_rel = v - cross_product(np.array([0.0, 0.0, EARTH_ROTATION_RATE]), r) - wind_inertial
@@ -793,9 +817,14 @@ def _pack_parameters(
     fin_misalignment_deg: float,
     nozzle_exit_pressure: float | None,
     pitch_damping: bool = True,
+    wind_table: np.ndarray | None = None,
 ) -> np.ndarray:
     cp_total, cn_total, components = calculate_total_cp(rocket)
-    p = np.zeros(_P_SIZE)
+    levels = 0 if wind_table is None else len(wind_table)
+    p = np.zeros(_P_SIZE + 3 * levels)
+    p[_P_WIND_LEVELS] = levels
+    if wind_table is not None:
+        p[_P_SIZE:] = np.asarray(wind_table, dtype=np.float64).ravel()
     p[_P_THRUST_VAC] = thrust_vac * throttle
     p[_P_EXIT_AREA] = exit_area
     p[_P_BURN_TIME] = burn_time
@@ -861,6 +890,7 @@ def simulate_flight_6dof(
     drogue_cd: float = 1.2,
     parachute_fill_time: float = 1.0,
     pitch_damping: bool = True,
+    wind_profile: WindProfile | Sequence[Sequence[float]] | None = None,
 ) -> FlightResult6DOF:
     """Simulate a single-stage flight with 6-DOF rigid-body dynamics.
 
@@ -913,6 +943,10 @@ def simulate_flight_6dof(
         main_deploy_altitude_m: Height above the pad for a delayed deployment.
         wind_profile_top_m: The 1/7 power-law wind profile grows up to this
             height and stays constant above it.
+        wind_profile: Measured wind as a :class:`~ensim.core.wind.WindProfile`
+            or rows of (height above ground in m, speed in m/s, direction the
+            wind blows from in degrees). Replaces ``wind_speed``,
+            ``wind_direction_deg`` and the power-law profile.
         pitch_damping: Include aerodynamic and jet damping of pitch and yaw
             rates. Off reproduces 4.0, whose only damping was the heave
             coupling of the normal force.
@@ -968,6 +1002,15 @@ def simulate_flight_6dof(
         if value is not None and not np.isfinite(value):
             raise PhysicsViolationError(f"{name} must be a finite number")
 
+    wind_table = None
+    if wind_profile is not None:
+        if not isinstance(wind_profile, WindProfile):
+            try:
+                wind_profile = WindProfile.from_rows(wind_profile)
+            except ValueError as error:
+                raise PhysicsViolationError(str(error)) from error
+        wind_table = wind_profile.table()
+
     mdot = thrust_vac * throttle / (isp_vac * G0)
     p = _pack_parameters(
         rocket,
@@ -985,6 +1028,7 @@ def simulate_flight_6dof(
         fin_misalignment_deg=fin_misalignment_deg,
         nozzle_exit_pressure=nozzle_exit_pressure,
         pitch_damping=pitch_damping,
+        wind_table=wind_table,
     )
     chute_cda = chute_cd * np.pi * (0.5 * chute_diameter) ** 2
     drogue_cda = drogue_cd * np.pi * (0.5 * drogue_diameter) ** 2

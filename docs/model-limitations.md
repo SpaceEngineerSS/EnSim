@@ -67,8 +67,9 @@ A converged answer is not a safe design.
   pressure decays exponentially from the 86 km value, which keeps drag
   continuous but is not a model of the thermosphere. `get_atmosphere` marks
   such states with `within_model = False`.
-- Wind is steady with a power-law profile up to 1 km. No gusts and no
-  turbulence; a forecast profile cannot be loaded yet.
+- Wind is steady: a power-law profile up to 1 km, or a table of speed and
+  direction against height loaded from a file. No gusts and no turbulence, and
+  the same profile applies at any distance from the pad.
 - Staged vehicles are sized with the rocket equation and not flown in six
   degrees of freedom.
 

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpy as np
-from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
 
 from ensim.core.flight_6dof import FlightResult6DOF, simulate_flight_6dof
 from ensim.core.monte_carlo import DispersionConfig, DispersionResult, run_monte_carlo
 from ensim.core.project_manager import flight_arguments
+from ensim.core.wind import WindProfile
 from ensim.utils.units import Quantity, UnitSystem
 
 from .. import theme
@@ -20,8 +22,10 @@ from ..widgets.controls import (
     NumberField,
     ResultTable,
     connect_all,
+    hbox,
     hint,
     primary_button,
+    quiet_button,
 )
 from ..widgets.plot import PlotCanvas, decimate
 from .base import Section, caption, metric_row, tabs
@@ -63,6 +67,16 @@ class FlightSection(Section):
         self.wind_dir = form.add(
             "Wind from", NumberField(270.0, 0.0, 360.0, decimals=0, step=10.0, suffix="deg")
         )
+        self.wind_load = quiet_button(
+            "Load table…",
+            tooltip="A text or CSV file with three columns: height above the ground in m, "
+            "speed in m/s and the direction the wind blows from in degrees",
+        )
+        self.wind_clear = quiet_button("Clear", tooltip="Go back to the surface wind")
+        self.wind_load.clicked.connect(self._choose_wind_table)
+        self.wind_clear.clicked.connect(self.clear_wind_table)
+        form.span(hbox(self.wind_load, self.wind_clear))
+        self.wind_note = form.span(hint(""))
         form.heading("Site")
         self.site_alt = form.add(
             "Altitude", NumberField(0.0, -400.0, 5000.0, Quantity.LENGTH, decimals=0, step=10.0)
@@ -111,6 +125,52 @@ class FlightSection(Section):
     def _toggle_site(self, on: bool) -> None:
         self.lat.setEnabled(on)
         self.lon.setEnabled(on)
+
+    # wind table
+
+    def _choose_wind_table(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Wind table", "", "Tables (*.csv *.txt *.dat);;All files (*)"
+        )
+        if path:
+            self.load_wind_table(path)
+
+    def load_wind_table(self, path: Path | str) -> bool:
+        """Read a wind table into the project; False (with a message) if it is unusable."""
+        try:
+            profile = WindProfile.from_csv(path)
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            self.workspace.message.emit(f"Wind table not loaded: {error}")
+            return False
+        self.workspace.update("environment", wind_profile=profile.rows())
+        self._show_wind_table()
+        self.workspace.message.emit(f"Wind table loaded from {Path(path).name}")
+        return True
+
+    def clear_wind_table(self) -> None:
+        self.workspace.update("environment", wind_profile=[])
+        self._show_wind_table()
+
+    def _show_wind_table(self) -> None:
+        rows = self.workspace.data.environment.wind_profile
+        loaded = bool(rows)
+        self.wind.setEnabled(not loaded)
+        self.wind_dir.setEnabled(not loaded)
+        self.wind_clear.setEnabled(loaded)
+        if loaded:
+            unit = UNITS.unit(Quantity.LENGTH)
+            speed_unit = UNITS.unit(Quantity.VELOCITY)
+            low = UNITS.show(rows[0][0], Quantity.LENGTH)
+            high = UNITS.show(rows[-1][0], Quantity.LENGTH)
+            fastest = UNITS.show(max(row[1] for row in rows), Quantity.VELOCITY)
+            levels = "1 level" if len(rows) == 1 else f"{len(rows)} levels"
+            self.wind_note.setText(
+                f"Wind table: {levels}, {low:,.0f} to {high:,.0f} {unit}, "
+                f"up to {fastest:.1f} {speed_unit}. It replaces the surface wind."
+            )
+        else:
+            self.wind_note.setText("No wind table: the surface wind and the power law are used.")
+        self.dispersion.sync_wind(loaded)
 
     def _summary_view(self) -> QWidget:
         page = QWidget()
@@ -170,6 +230,7 @@ class FlightSection(Section):
             self._toggle_site(env.use_wgs84)
         finally:
             self._loading = False
+        self._show_wind_table()
 
     def _store(self) -> None:
         if self._loading:
@@ -323,6 +384,7 @@ class FlightSection(Section):
     def restyle(self) -> None:
         if self.built:
             self._show_events()
+            self._show_wind_table()
             self.trajectory_plot.restyle()
             self.history_plot.restyle()
             self.dispersion.plot.restyle()
@@ -466,6 +528,17 @@ class DispersionView(QWidget):
         )
         self.random_dir = form.span(QCheckBox("Random wind direction"))
         self.random_dir.setChecked(True)
+        self.table_sigma = form.add(
+            "Table speed 1-sigma",
+            NumberField(0.2, 0.0, 1.0, decimals=2, step=0.05, suffix="x"),
+            "With a wind table: every flight multiplies the whole table by one factor",
+        )
+        self.table_turn = form.add(
+            "Table turn 1-sigma",
+            NumberField(15.0, 0.0, 90.0, decimals=0, step=5.0, suffix="deg"),
+            "With a wind table: every flight turns the whole table by one angle",
+        )
+        self.sync_wind(False)
         self.seed = QSpinBox()
         self.seed.setRange(0, 999_999)
         self.seed.setValue(2026)
@@ -502,6 +575,13 @@ class DispersionView(QWidget):
         right_layout.addWidget(self.plot, 1)
         layout.addWidget(right, 1)
 
+    def sync_wind(self, table: bool) -> None:
+        """Enable the wind inputs that apply: surface wind or a loaded table."""
+        for field in (self.wind_mean, self.wind_sigma, self.random_dir):
+            field.setEnabled(not table)
+        for field in (self.table_sigma, self.table_turn):
+            field.setEnabled(table)
+
     def run(self) -> None:
         ws = self.section.workspace
         if ws.current_result() is None:
@@ -511,7 +591,11 @@ class DispersionView(QWidget):
         except ValueError as error:
             ws.message.emit(str(error))
             return
+        rows = ws.data.environment.wind_profile
+        table = WindProfile.from_rows(rows) if rows else None
         config = DispersionConfig(
+            wind_profile=table,
+            wind_profile_sigma=self.table_sigma.value_si(),
             num_simulations=self.runs.value(),
             thrust_sigma=self.thrust_sigma.value_si(),
             isp_sigma=self.isp_sigma.value_si(),
@@ -522,6 +606,7 @@ class DispersionView(QWidget):
             wind_speed_sigma=self.wind_sigma.value_si(),
             randomize_wind_dir=self.random_dir.isChecked(),
             wind_direction_mean=ws.data.environment.wind_direction,
+            **({"wind_direction_sigma": self.table_turn.value_si()} if table else {}),
             seed=self.seed.value(),
             n_workers=self.workers.value(),
         )

@@ -101,6 +101,17 @@ efficiency, so that the flight's thrust at any altitude is the engine's own:
 `motor.performance_at(p).thrust`. `launch_altitude_m` raises the pad above sea
 level; the air and the back pressure then start from that altitude.
 
+A measured wind replaces `wind_speed` and `wind_direction_deg`:
+
+```python
+from ensim.core.wind import WindProfile
+
+sounding = WindProfile.from_csv("sounding.csv")     # height m, speed m/s, from deg
+sounding = WindProfile.from_rows([(0, 3, 250), (1500, 12, 275), (9000, 34, 300)])
+sounding.at(4000)                                   # (18.9 m/s, 289.7 deg)
+flight = simulate_flight_6dof(rocket, ..., wind_profile=sounding)
+```
+
 The result holds full time histories (`time`, `position_z`, `mach`,
 `angle_of_attack`, `thrust`, …) at `output_dt` spacing. Pass
 `cancel=lambda: flag.is_set()` to stop a long run from another thread, and
@@ -122,6 +133,10 @@ study = run_monte_carlo(
 study.n_landed, study.cep_radius            # 50, 1844 m
 study.apogee_mean, study.apogee_std         # 5717 m, 992 m
 ```
+
+`DispersionConfig(wind_profile=sounding, wind_profile_sigma=0.2,
+wind_direction_sigma=15)` scatters a measured profile instead of the surface
+wind: one speed factor and one turn per flight, applied to every level.
 
 `n_workers` in the configuration sets the number of processes; `1` runs in the
 current one. On Windows and macOS, call the study from inside

@@ -108,6 +108,21 @@ Wind is given at 10 m and grows with height as a one-seventh power law up to
 1 km, constant above that. The direction is meteorological, the direction the
 wind blows from.
 
+A measured profile can replace the power law: a table of speed and direction
+against height above the ground. Each level is resolved into east and north
+components, and the components are interpolated linearly in height,
+
+$$
+\mathbf{w}(h)=\mathbf{w}_i+\frac{h-h_i}{h_{i+1}-h_i}\,(\mathbf{w}_{i+1}-\mathbf{w}_i),
+\qquad h_i\le h\le h_{i+1},
+$$
+
+so the wind turns smoothly between two levels with different directions and
+its speed dips where they oppose each other, as the vector mean does. Outside
+the table the nearest level is held. The profile is steady in time and the
+same everywhere: there are no gusts and no drift of the sounding with
+distance from the pad.
+
 ## Launch rail
 
 On the rail the attitude is fixed and the velocity is projected onto the rail

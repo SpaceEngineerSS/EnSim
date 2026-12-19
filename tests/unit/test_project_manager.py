@@ -33,6 +33,7 @@ def test_round_trip_preserves_every_section(tmp_path):
     source.data.rocket.engine_mass_dry = 3.3
     source.data.recovery.dual_deploy = True
     source.data.environment.wind_speed = 4.0
+    source.data.environment.wind_profile = [[0.0, 3.0, 270.0], [1500.0, 9.5, 285.0]]
     source.data.last_isp_vacuum = 355.2
 
     written = source.save(tmp_path / "round_trip")
@@ -226,3 +227,41 @@ def test_a_section_that_is_not_an_object_is_refused(tmp_path, section):
     path.write_text(json.dumps(raw), encoding="utf-8")
     with pytest.raises(ProjectFileError, match=f"Section '{section}' must be an object"):
         ProjectManager().load(path)
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ("west", "environment.wind_profile must be a list"),
+        ([[0.0, 3.0]], "rows must be three numbers"),
+        ([[0.0, "3", 270.0]], "rows must be three numbers"),
+        ([[500.0, 3.0, 270.0], [100.0, 4.0, 270.0]], "environment.wind_profile: .*increasing"),
+        ([[0.0, -2.0, 270.0]], "environment.wind_profile: .*negative"),
+    ],
+)
+def test_a_bad_wind_table_is_refused_at_load(tmp_path, rows, message):
+    manager = ProjectManager()
+    manager.new_project()
+    raw = manager.to_dict()
+    raw["environment"]["wind_profile"] = rows
+    path = tmp_path / "wind.ensim"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ProjectFileError, match=message):
+        ProjectManager().load(path)
+
+
+def test_the_wind_table_reaches_the_flight_arguments():
+    from types import SimpleNamespace
+
+    from ensim.core.project_manager import flight_arguments
+
+    manager = ProjectManager()
+    data = manager.new_project()
+    rocket = manager.build_rocket()
+    result = SimpleNamespace(
+        vacuum=SimpleNamespace(thrust=1500.0, isp=230.0, mass_flow_rate=0.6, exit_pressure=5e4),
+        effective_exit_area=0.002,
+    )
+    assert flight_arguments(data, rocket, result)["wind_profile"] is None
+    data.environment.wind_profile = [[0.0, 3.0, 270.0]]
+    assert flight_arguments(data, rocket, result)["wind_profile"] == [[0.0, 3.0, 270.0]]

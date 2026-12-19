@@ -4,6 +4,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Wind tables. The Flight page loads a measured or forecast profile (height,
+  speed, direction) from a text or CSV file, and the flight uses it in place
+  of the surface wind and its power law. The table is stored in the project
+  (`environment.wind_profile`), `ensim run --flight` flies it, and the
+  dispersion study scatters it with one speed factor and one turn per flight.
+  In the library: `ensim.core.wind.WindProfile` and
+  `simulate_flight_6dof(..., wind_profile=...)`.
+
 ### Physics
 
 - Pitch and yaw damping in the flight model: the aerodynamic damping moment

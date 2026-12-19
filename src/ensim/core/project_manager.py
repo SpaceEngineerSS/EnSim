@@ -22,6 +22,7 @@ from typing import Any, TypeVar
 from ensim.core.propellants import LEGACY_NAMES
 from ensim.core.recovery import DeployTrigger, Parachute
 from ensim.core.rocket import BodyTube, EngineMount, Fin, FinSet, NoseCone, NoseShape, Rocket
+from ensim.core.wind import WindProfile
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,9 @@ class EnvironmentData:
 
     wind_speed: float = 0.0
     wind_direction: float = 0.0
+    # Measured profile as [height m, speed m/s, direction deg] rows; when it is
+    # not empty it replaces the surface wind above
+    wind_profile: list[list[float]] = field(default_factory=list)
     rail_length: float = 1.5
     launch_altitude: float = 0.0
     launch_angle: float = 85.0  # elevation above the horizon, deg
@@ -185,6 +189,8 @@ _LIMITS: dict[str, tuple[float, float, bool]] = {
 def _checked(section: str, key: str, value: Any, default: Any) -> Any:
     """``value`` as the type of ``default``, or a :class:`ProjectFileError` that names the field."""
     where = f"{section}.{key}"
+    if isinstance(default, list):
+        return _wind_rows(where, value)
     if isinstance(default, bool):
         if not isinstance(value, bool):
             raise ProjectFileError(f"{where} must be true or false, not {value!r}")
@@ -209,6 +215,28 @@ def _checked(section: str, key: str, value: Any, default: Any) -> Any:
             raise ProjectFileError(f"{where} must be a whole number; the file has {value:g}")
         return int(value)
     return float(value)
+
+
+def _wind_rows(where: str, value: Any) -> list[list[float]]:
+    """A wind table from a project file, checked as a whole."""
+    if not isinstance(value, list):
+        raise ProjectFileError(f"{where} must be a list of [height, speed, direction] rows")
+    if not value:
+        return []
+    for row in value:
+        if (
+            not isinstance(row, list)
+            or len(row) != 3
+            or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in row)
+        ):
+            raise ProjectFileError(
+                f"{where} rows must be three numbers: height, speed and direction; "
+                f"the file has {row!r}"
+            )
+    try:
+        return WindProfile.from_rows(value).rows()
+    except ValueError as error:
+        raise ProjectFileError(f"{where}: {error}") from None
 
 
 def _optional_number(value: Any) -> float | None:
@@ -513,6 +541,7 @@ def flight_arguments(data: ProjectData, rocket: Rocket, result: Any) -> dict[str
         "rail_length": environment.rail_length,
         "wind_speed": environment.wind_speed,
         "wind_direction_deg": environment.wind_direction,
+        "wind_profile": environment.wind_profile or None,
         "use_wgs84": environment.use_wgs84,
         "launch_latitude_deg": environment.latitude,
         "launch_longitude_deg": environment.longitude,

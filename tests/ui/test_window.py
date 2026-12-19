@@ -285,3 +285,50 @@ def test_tables_and_differences_use_the_selected_units(example, qapp):
     finally:
         win.set_units(UnitSystem.SI)
     assert flight.events.horizontalHeaderItem(2).text() == "Altitude  [m]"
+
+
+def test_a_wind_table_replaces_the_surface_wind(example, qapp, tmp_path):
+    win = example
+    win.show_section(2)
+    qapp.processEvents()
+    flight = win.sections[2]
+    messages = []
+    win.workspace.message.connect(messages.append)
+    assert flight.wind.isEnabled() and not flight.wind_clear.isEnabled()
+    assert not flight.dispersion.table_sigma.isEnabled()
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("0, 3, 270\n0, 4, 270\n", encoding="utf-8")
+    assert not flight.load_wind_table(bad)
+    assert "Wind table not loaded" in messages[-1] and "increasing" in messages[-1]
+    assert win.workspace.data.environment.wind_profile == []
+
+    good = tmp_path / "sounding.csv"
+    good.write_text("height,speed,from\n0,3,270\n1000,8,280\n9000,25,300\n", encoding="utf-8")
+    assert flight.load_wind_table(good)
+    assert win.workspace.data.environment.wind_profile == [
+        [0.0, 3.0, 270.0],
+        [1000.0, 8.0, 280.0],
+        [9000.0, 25.0, 300.0],
+    ]
+    assert not flight.wind.isEnabled() and not flight.wind_dir.isEnabled()
+    assert "3 levels, 0 to 9,000 m" in flight.wind_note.text()
+    assert flight.dispersion.table_sigma.isEnabled()
+    assert not flight.dispersion.wind_mean.isEnabled()
+
+    win.run_current()
+    qapp.processEvents()
+    windy = flight._result
+    assert windy is not None and windy.ground_impact
+    # The table goes into the saved project and comes back with it
+    path = win.workspace.project.save(tmp_path / "windy")
+    flight.clear_wind_table()
+    assert flight.wind.isEnabled() and "No wind table" in flight.wind_note.text()
+    win.run_current()
+    qapp.processEvents()
+    calm = flight._result
+    assert abs(calm.landing_x - windy.landing_x) > 10.0
+    assert win.open_path(path, confirm=False)
+    qapp.processEvents()
+    assert len(win.workspace.data.environment.wind_profile) == 3
+    assert not flight.wind.isEnabled()

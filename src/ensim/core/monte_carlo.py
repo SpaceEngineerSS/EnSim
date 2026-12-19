@@ -25,6 +25,7 @@ from scipy.stats import chi2, truncnorm
 from ensim.core.flight_6dof import PhysicsViolationError, SimulationCancelled, simulate_flight_6dof
 from ensim.core.rocket import Rocket
 from ensim.core.sampling import lognormal_factor
+from ensim.core.wind import WindProfile
 
 ProgressCallback = Callable[[int, int], None]
 CancelCallback = Callable[[], bool]
@@ -37,6 +38,13 @@ class DispersionConfig:
     Multiplicative factors (thrust, Isp, burn time, Cd) are lognormal with mean
     one and the given coefficient of variation. Launch elevation is normal,
     fin misalignment uniform, wind speed a normal truncated at zero.
+
+    With ``wind_profile`` set, the measured profile replaces the surface wind:
+    each flight multiplies all its speeds by one factor (normal with mean one
+    and ``wind_profile_sigma``, truncated at zero) and turns all its
+    directions by one angle (normal with ``wind_direction_sigma``).
+    ``wind_speed_mean``, ``wind_speed_sigma``, ``wind_direction_mean`` and
+    ``randomize_wind_dir`` are then not used.
     """
 
     num_simulations: int = 100
@@ -54,6 +62,8 @@ class DispersionConfig:
     wind_direction_mean: float = 0.0  # deg, direction the wind blows from
     wind_direction_sigma: float = 30.0
     randomize_wind_dir: bool = True  # uniform over 0-360 deg instead
+    wind_profile: WindProfile | None = None  # measured profile, replaces the surface wind
+    wind_profile_sigma: float = 0.2  # fraction of the profile's speeds
 
     seed: int | None = None
     n_workers: int | None = None  # None = all cores, 1 = run in this process
@@ -71,6 +81,7 @@ class DispersionConfig:
             self.launch_angle_sigma,
             self.wind_speed_sigma,
             self.wind_direction_sigma,
+            self.wind_profile_sigma,
         )
         if any(value < 0.0 for value in magnitudes):
             raise ValueError("Dispersion magnitudes cannot be negative")
@@ -180,7 +191,23 @@ def compute_confidence_ellipse(
 
 
 def _generate_perturbations(config: DispersionConfig, rng: np.random.Generator) -> dict[str, float]:
-    if config.wind_speed_sigma == 0.0:
+    wind_scale = 1.0
+    wind_rotation = 0.0
+    if config.wind_profile is not None:
+        if config.wind_profile_sigma > 0.0:
+            wind_scale = float(
+                truncnorm.rvs(
+                    -1.0 / config.wind_profile_sigma,
+                    np.inf,
+                    loc=1.0,
+                    scale=config.wind_profile_sigma,
+                    random_state=rng,
+                )
+            )
+        wind_rotation = float(rng.normal(0.0, config.wind_direction_sigma))
+        # Reported at the 10 m reference height the surface wind uses
+        wind_speed, wind_direction = config.wind_profile.scaled(wind_scale, wind_rotation).at(10.0)
+    elif config.wind_speed_sigma == 0.0:
         wind_speed = config.wind_speed_mean
     else:
         lower = -config.wind_speed_mean / config.wind_speed_sigma
@@ -193,7 +220,9 @@ def _generate_perturbations(config: DispersionConfig, rng: np.random.Generator) 
                 random_state=rng,
             )
         )
-    if config.randomize_wind_dir:
+    if config.wind_profile is not None:
+        pass
+    elif config.randomize_wind_dir:
         wind_direction = float(rng.uniform(0.0, 360.0))
     else:
         wind_direction = float(
@@ -210,6 +239,8 @@ def _generate_perturbations(config: DispersionConfig, rng: np.random.Generator) 
         ),
         "wind_speed": wind_speed,
         "wind_direction": wind_direction,
+        "wind_scale": wind_scale,
+        "wind_rotation": wind_rotation,
     }
 
 
@@ -227,6 +258,9 @@ def _run_single_simulation(
         "wind_direction": perturbation["wind_direction"],
     }
     elevation = min(90.0, base["launch_angle_deg"] + perturbation["launch_angle_offset"])
+    profile = base.get("wind_profile")
+    if profile is not None:
+        profile = profile.scaled(perturbation["wind_scale"], perturbation["wind_rotation"])
     try:
         flight = simulate_flight_6dof(
             rocket=rocket,
@@ -236,6 +270,7 @@ def _run_single_simulation(
             launch_angle_deg=elevation,
             wind_speed=perturbation["wind_speed"],
             wind_direction_deg=perturbation["wind_direction"],
+            wind_profile=profile,
             cd_factor=perturbation["cd_factor"],
             fin_misalignment_deg=perturbation["fin_misalignment"],
             **base["flight_options"],
@@ -333,6 +368,7 @@ def run_monte_carlo(
         "isp_vac": isp_vac,
         "burn_time": burn_time,
         "launch_angle_deg": launch_angle_deg,
+        "wind_profile": config.wind_profile,
         "flight_options": {
             "exit_area": exit_area,
             "dt": dt,

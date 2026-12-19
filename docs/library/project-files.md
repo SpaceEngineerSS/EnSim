@@ -32,6 +32,10 @@ message that names the field, for example
 }
 ```
 
+`environment.wind_profile` is optional: a list of `[height, speed, direction]`
+rows in m, m/s and degrees, as loaded from a [wind table](../desktop/flight.md#wind-tables).
+When it is present and not empty it replaces `wind_speed` and `wind_direction`.
+
 Units are given in the field names where they are not SI (`_bar`, `_cm2`,
 `_deg`); everything else is SI. `results` caches the last numbers for quick
 listing and is recomputed when the project runs.
