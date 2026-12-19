@@ -51,6 +51,20 @@ def geodetic_to_ecef(latitude: float, longitude: float, altitude: float) -> Vect
 
 
 @jit(nopython=True, cache=True)
+def _height(horizontal_radius: float, z: float, latitude: float, prime_vertical: float) -> float:
+    """Ellipsoidal height from whichever coordinate is well conditioned.
+
+    ``p / cos(lat) - N`` divides two vanishing numbers within metres of the
+    polar axis; there the polar form ``z / sin(lat) - N (1 - e²)`` is exact.
+    """
+    cos_latitude = np.cos(latitude)
+    sin_latitude = np.sin(latitude)
+    if abs(cos_latitude) >= abs(sin_latitude):
+        return horizontal_radius / cos_latitude - prime_vertical
+    return z / sin_latitude - prime_vertical * (1.0 - WGS84_FIRST_ECCENTRICITY_SQUARED)
+
+
+@jit(nopython=True, cache=True)
 def geodetic_from_ecef(position: Vector) -> tuple[float, float, float]:
     """Latitude, longitude (rad) and ellipsoidal height (m) of an ECEF point.
 
@@ -72,7 +86,7 @@ def geodetic_from_ecef(position: Vector) -> tuple[float, float, float]:
         prime_vertical = WGS84_SEMI_MAJOR_AXIS / np.sqrt(
             1.0 - WGS84_FIRST_ECCENTRICITY_SQUARED * sin_latitude * sin_latitude
         )
-        altitude = horizontal_radius / np.cos(latitude) - prime_vertical
+        altitude = _height(horizontal_radius, z, latitude, prime_vertical)
         updated = np.arctan2(
             z,
             horizontal_radius
@@ -90,7 +104,7 @@ def geodetic_from_ecef(position: Vector) -> tuple[float, float, float]:
     prime_vertical = WGS84_SEMI_MAJOR_AXIS / np.sqrt(
         1.0 - WGS84_FIRST_ECCENTRICITY_SQUARED * sin_latitude * sin_latitude
     )
-    return latitude, longitude, horizontal_radius / np.cos(latitude) - prime_vertical
+    return latitude, longitude, _height(horizontal_radius, z, latitude, prime_vertical)
 
 
 def ecef_to_geodetic(position: Vector) -> tuple[float, float, float]:

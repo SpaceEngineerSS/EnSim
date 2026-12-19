@@ -86,3 +86,16 @@ def test_coriolis_term_for_upward_equatorial_motion_is_westward():
     coriolis = moving - stationary
     assert coriolis[1] == pytest.approx(-2.0 * EARTH_ROTATION_RATE * 100.0)
     assert_allclose(coriolis[[0, 2]], 0.0, atol=1e-15)
+
+
+def test_height_is_exact_within_metres_of_the_polar_axis():
+    """Close to the axis the equatorial form of the height divides 0 by 0."""
+    from ensim.core.geodesy import geodetic_from_ecef
+
+    polar_radius = geodetic_to_ecef(np.pi / 2.0, 0.0, 0.0)[2]
+    for offset in (1e-8, 1e-5, 1e-3, 1.0, 50.0):
+        for sign in (1.0, -1.0):
+            point = np.array([offset, -0.3 * offset, sign * (polar_radius + 1234.5)])
+            latitude, _, height = geodetic_from_ecef(point)
+            assert height == pytest.approx(1234.5, abs=1e-3)
+            assert abs(latitude) == pytest.approx(np.pi / 2.0, abs=1e-4)

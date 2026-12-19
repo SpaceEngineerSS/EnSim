@@ -916,6 +916,24 @@ def simulate_flight_6dof(
         raise PhysicsViolationError("Launch longitude must be between -180 and 180 degrees")
     if not np.isfinite(launch_altitude_m) or launch_altitude_m < -500.0:
         raise PhysicsViolationError("Launch altitude must be finite and above -500 m")
+    numbers = {
+        "thrust_vac": thrust_vac,
+        "isp_vac": isp_vac,
+        "burn_time": burn_time,
+        "exit_area": exit_area,
+        "nozzle_exit_pressure": nozzle_exit_pressure,
+        "launch_angle_deg": launch_angle_deg,
+        "launch_azimuth_deg": launch_azimuth_deg,
+        "rail_length": rail_length,
+        "wind_speed": wind_speed,
+        "wind_direction_deg": wind_direction_deg,
+        "dt": dt,
+        "max_time": max_time,
+    }
+    for name, value in numbers.items():
+        # NaN passes every comparison above and would fly as zero thrust or worse
+        if value is not None and not np.isfinite(value):
+            raise PhysicsViolationError(f"{name} must be a finite number")
 
     mdot = thrust_vac * throttle / (isp_vac * G0)
     p = _pack_parameters(

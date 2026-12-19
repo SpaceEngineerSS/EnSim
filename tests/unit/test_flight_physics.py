@@ -184,3 +184,35 @@ def test_back_pressure_loss_uses_the_local_pressure_at_the_pad():
 def test_invalid_site_altitude_is_rejected():
     with pytest.raises(Exception, match="Launch altitude"):
         _flight(launch_altitude_m=float("nan"))
+
+
+@pytest.mark.parametrize(
+    "name", ["thrust_vac", "isp_vac", "burn_time", "wind_speed", "launch_angle_deg", "exit_area"]
+)
+def test_non_finite_inputs_are_rejected_by_name(name):
+    from ensim.core.flight_6dof import PhysicsViolationError
+
+    arguments = {"thrust_vac": 2000.0, "isp_vac": 250.0, "burn_time": 3.0, name: float("nan")}
+    with pytest.raises(PhysicsViolationError, match=name):
+        simulate_flight_6dof(create_default_rocket(), **arguments, max_time=5.0)
+
+
+@pytest.mark.parametrize("latitude", [90.0, -90.0])
+def test_a_launch_from_the_pole_flies_like_one_next_to_it(latitude):
+    def apogee(lat: float) -> float:
+        flight = simulate_flight_6dof(
+            create_default_rocket(),
+            thrust_vac=2000.0,
+            isp_vac=250.0,
+            burn_time=3.0,
+            launch_angle_deg=88.0,
+            use_wgs84=True,
+            launch_latitude_deg=lat,
+            max_time=60.0,
+        )
+        assert flight.apogee_reached
+        return flight.apogee_altitude
+
+    at_pole = apogee(latitude)
+    assert at_pole > 500.0
+    assert at_pole == pytest.approx(apogee(latitude * 89.99 / 90.0), rel=1e-4)

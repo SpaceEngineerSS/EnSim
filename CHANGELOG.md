@@ -62,6 +62,12 @@ unchanged; some results move slightly, as listed.
 - Engine design-point optimiser: stopped after 35 evaluations and reported
   "did not fully converge" next to "optimization complete". It now runs to
   convergence and says whether the target Isp is reachable inside the bounds.
+- A WGS-84 launch from exactly 90° latitude ended after two steps as a
+  "landing": within metres of the polar axis the ellipsoidal height was
+  computed as a ratio of two vanishing numbers. The height now comes from
+  the well-conditioned coordinate everywhere.
+- `simulate_flight_6dof` refuses NaN and infinite inputs by name. A NaN
+  thrust used to be reported as "did not lift off".
 - Both radial acoustic modes were listed as "0R"; they are 1R and 2R.
 - The engine design-point and gravity-turn searches can be cancelled (Esc);
   `optimize_engine_parameters` and `optimize_gravity_turn` take `cancel=`.
@@ -83,6 +89,12 @@ unchanged; some results move slightly, as listed.
   angle-of-attack axis is no longer stretched by the last metre before
   touchdown, orbit reference lines no longer cross the stage labels, coolant
   names match the propellant names.
+
+### Packaging
+
+- The smoke test every desktop bundle must pass before it is published now
+  also flies a small dispersion on two worker processes, the part of the
+  application most likely to break when frozen.
 
 ### Library
 

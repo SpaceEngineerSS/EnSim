@@ -208,6 +208,46 @@ def cmd_check(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_smoke_test(args: argparse.Namespace) -> int:
+    """Smoke test of a packaged build: the installation check, then worker processes.
+
+    Worker processes start by re-entering the frozen executable, so a
+    dispersion on two of them is where a broken bundle fails first.
+    """
+    status = cmd_check(args)
+    if status:
+        return status
+    from ensim.core.engine import EngineInputs, analyze_engine
+    from ensim.core.monte_carlo import DispersionConfig, run_monte_carlo
+    from ensim.core.rocket import create_default_rocket
+
+    motor = analyze_engine(
+        EngineInputs("RP-1", "LOX", 2.3, 20e5, 4.0, throat_area=1.4e-4, eta_cstar=0.95, eta_cf=0.97)
+    )
+    rocket = create_default_rocket()
+    study = run_monte_carlo(
+        rocket,
+        motor.vacuum.thrust,
+        motor.vacuum.isp,
+        rocket.engine.propellant_mass / motor.vacuum.mass_flow_rate,
+        exit_area=motor.effective_exit_area,
+        config=DispersionConfig(num_simulations=4, seed=1, n_workers=2),
+        launch_angle_deg=87.0,
+        chute_diameter=1.5,
+        deploy_at_apogee=False,
+        flight_options={"drogue_diameter": 0.45, "main_deploy_altitude_m": 300},
+        max_time=600.0,
+    )
+    if study.n_landed != 4 or not 3000.0 < study.apogee_mean < 9000.0:
+        raise RuntimeError(
+            f"Dispersion on worker processes gave {study.n_landed} landings of 4, "
+            f"mean apogee {study.apogee_mean:.0f} m"
+        )
+    print(f"worker processes: 4 flights on 2 processes, mean apogee {study.apogee_mean:.0f} m")
+    print("OK")
+    return 0
+
+
 def cmd_gui(_: argparse.Namespace | None = None) -> int:
     try:
         from ensim.ui.app import run
@@ -256,9 +296,15 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"engine": cmd_engine, "run": cmd_run, "check": cmd_check, "gui": cmd_gui}
+    handlers = {
+        "engine": cmd_engine,
+        "run": cmd_run,
+        "check": cmd_check,
+        "gui": cmd_gui,
+        "smoke test": cmd_smoke_test,
+    }
     if args.test:
-        args.command = "check"
+        args.command = "smoke test"
     if args.command is None:
         return cmd_gui()
     try:

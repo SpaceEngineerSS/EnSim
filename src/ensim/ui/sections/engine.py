@@ -410,7 +410,7 @@ class EngineSection(Section):
         axes[2].set_xlabel(f"Axial position from throat  [{unit}]")
         for ax in axes:
             ax.axvline(0.0, color=p.line_strong, linewidth=0.8)
-        axes[0].set_title("Frozen expansion along the wall contour")
+        axes[0].set_title("Frozen expansion")
 
     def _contour_data(self) -> dict[str, np.ndarray]:
         run = self.workspace.run
