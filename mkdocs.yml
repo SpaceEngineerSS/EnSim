@@ -89,6 +89,7 @@ nav:
       - Vehicle: desktop/vehicle.md
       - Flight: desktop/flight.md
       - Analysis: desktop/analysis.md
+      - Languages: desktop/languages.md
   - Library:
       - Python API: library/python.md
       - Command line: library/cli.md

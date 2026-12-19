@@ -4,7 +4,7 @@ authors:
   - family-names: Gümüş
     given-names: Mehmet
 title: "EnSim: Rocket Propulsion and Flight Simulation"
-version: 4.2.0
+version: 4.3.0
 date-released: 2026-12-19
 url: "https://github.com/SpaceEngineerSS/EnSim"
 repository-code: "https://github.com/SpaceEngineerSS/EnSim"

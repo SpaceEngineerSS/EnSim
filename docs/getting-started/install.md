@@ -12,7 +12,7 @@ in CI and in notebooks. `ensim check` confirms an installation in a few seconds:
 
 ```console
 $ ensim check
-EnSim 4.2.0
+EnSim 4.3.0
   species                      43
   H2O Cp(1000 K)               41.295 J/(mol K)
   LH2/LOX Tc, O/F 6, 68.9 bar  3483.5 K

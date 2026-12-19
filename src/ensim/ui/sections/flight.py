@@ -23,6 +23,7 @@ from ..widgets.controls import (
     NumberField,
     ResultTable,
     connect_all,
+    fit_side,
     hbox,
     hint,
     primary_button,
@@ -661,11 +662,11 @@ class DispersionView(QWidget):
         self.run_button.clicked.connect(self.run)
         form.span(self.run_button)
         side = QWidget()
-        side.setFixedWidth(300)
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(18, 12, 12, 12)
         side_layout.addWidget(form)
         side_layout.addStretch()
+        fit_side(side)
         layout.addWidget(side)
 
         right = QWidget()

@@ -30,6 +30,8 @@ $ ensim
 
 or a self-contained download for Windows, macOS and Linux from the
 [releases page](https://github.com/SpaceEngineerSS/EnSim/releases/latest).
+The interface comes in nineteen languages, from Türkçe and Deutsch to 日本語
+and 简体中文; it follows the system language and *View → Language* changes it.
 
 The library and the command line only, without Qt:
 
@@ -45,13 +47,19 @@ Python 3.10 or newer.
 ```python
 from ensim.core.engine import EngineInputs, analyze_engine
 
-engine = analyze_engine(EngineInputs(
-    fuel="LCH4", oxidizer="LOX", of_ratio=3.4,
-    chamber_pressure=100e5, expansion_ratio=35, throat_area=0.02,
-))
-engine.chamber_temperature                 # 3598.0 K
-engine.vacuum.isp, engine.sea_level.isp    # 337.7 s, 272.2 s
-engine.vacuum.thrust                       # 366.0 kN
+engine = analyze_engine(
+    EngineInputs(
+        fuel="LCH4",
+        oxidizer="LOX",
+        of_ratio=3.4,
+        chamber_pressure=100e5,
+        expansion_ratio=35,
+        throat_area=0.02,
+    )
+)
+engine.chamber_temperature  # 3598.0 K
+engine.vacuum.isp, engine.sea_level.isp  # 337.7 s, 272.2 s
+engine.vacuum.thrust  # 366.0 kN
 ```
 
 Flights, dispersion studies, staging and the lower-level solvers are covered in

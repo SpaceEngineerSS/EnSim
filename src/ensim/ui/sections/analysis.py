@@ -29,7 +29,16 @@ from ensim.utils.units import Quantity, UnitSystem
 from .. import theme
 from ..i18n import core_text, tr
 from ..units import UNITS, fmt
-from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, hint, primary_button
+from ..widgets.controls import (
+    Choice,
+    Form,
+    Metric,
+    NumberField,
+    ResultTable,
+    fit_side,
+    hint,
+    primary_button,
+)
 from ..widgets.plot import PlotCanvas
 from ..workspace import Workspace
 from .base import Section, caption, metric_row, tabs
@@ -37,11 +46,11 @@ from .base import Section, caption, metric_row, tabs
 
 def _side(form: QWidget) -> QWidget:
     side = QWidget()
-    side.setFixedWidth(300)
     layout = QVBoxLayout(side)
     layout.setContentsMargins(18, 12, 12, 12)
     layout.addWidget(form)
     layout.addStretch()
+    fit_side(side)
     return side
 
 
@@ -299,7 +308,7 @@ class OptimizeView(QWidget):
         holder_layout.setContentsMargins(18, 0, 12, 14)
         holder_layout.addWidget(self.run_button)
         left_layout.addWidget(holder)
-        left.setFixedWidth(300)
+        fit_side(left)
         self.problem.currentIndexChanged.connect(self.forms.setCurrentIndex)
         layout.addWidget(left)
 

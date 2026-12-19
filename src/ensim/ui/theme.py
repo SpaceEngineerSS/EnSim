@@ -104,6 +104,23 @@ _SCRIPT_FONTS = {
 }
 
 
+def families(base: str) -> list[str]:
+    """``base`` and, for Chinese, Japanese or Korean, the system face to fall back on.
+
+    Qt would find a fallback by itself, but by the locale of the system: Han
+    characters could then come from a Japanese face in a Chinese interface.
+    """
+    from PyQt6.QtGui import QFontDatabase
+
+    from .i18n import language
+
+    wanted = _SCRIPT_FONTS.get(language(), ())
+    if not wanted:
+        return [base]
+    installed = set(QFontDatabase.families())
+    return [base, *[name for name in wanted if name in installed][:1]]
+
+
 def plot_fonts() -> list[str]:
     """Font families for the plots: Plex, then a face that has the language's script.
 
@@ -132,11 +149,13 @@ def load_fonts() -> None:
 
 def stylesheet(p: Palette) -> str:
     """Application stylesheet for palette ``p``."""
+    sans = ", ".join(f'"{name}"' for name in families(SANS))
+    mono = ", ".join(f'"{name}"' for name in families(MONO))
     return f"""
 * {{ outline: 0; }}
 QWidget {{
     color: {p.text};
-    font-family: "{SANS}";
+    font-family: {sans};
     font-size: 13px;
     selection-background-color: {p.signal};
     selection-color: {p.signal_text};
@@ -168,10 +187,10 @@ QLabel#SectionLabel {{
     padding-top: 12px;
 }}
 QLabel#Muted {{ color: {p.muted}; }}
-QLabel#Summary {{ color: {p.muted}; font-family: "{MONO}"; font-size: 12px; }}
+QLabel#Summary {{ color: {p.muted}; font-family: {mono}; font-size: 12px; }}
 QLabel#MetricCaption {{ color: {p.muted}; font-size: 11px; }}
-QLabel#MetricValue {{ font-family: "{MONO}"; font-size: 20px; }}
-QLabel#Mono {{ font-family: "{MONO}"; }}
+QLabel#MetricValue {{ font-family: {mono}; font-size: 20px; }}
+QLabel#Mono {{ font-family: {mono}; }}
 QLabel#Hint {{ color: {p.muted}; font-size: 12px; }}
 QLabel#Error {{ color: {p.error}; }}
 QLabel#Warn {{ color: {p.warn}; }}
@@ -197,7 +216,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
     padding: 4px 6px;
     min-height: 20px;
 }}
-QSpinBox, QDoubleSpinBox {{ font-family: "{MONO}"; }}
+QSpinBox, QDoubleSpinBox {{ font-family: {mono}; }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{
     border: 1px solid {p.line_strong};
 }}
@@ -266,7 +285,7 @@ QTableWidget, QTableView, QTreeView, QListWidget {{
     border: 1px solid {p.line};
     gridline-color: {p.line};
 }}
-QTableView, QTableWidget {{ font-family: "{MONO}"; font-size: 12px; }}
+QTableView, QTableWidget {{ font-family: {mono}; font-size: 12px; }}
 QHeaderView::section {{
     background: {p.surface};
     color: {p.muted};
@@ -274,7 +293,7 @@ QHeaderView::section {{
     border-bottom: 1px solid {p.line};
     border-right: 1px solid {p.line};
     padding: 4px 8px;
-    font-family: "{SANS}";
+    font-family: {sans};
     font-size: 11px;
 }}
 QTableView::item:selected, QListWidget::item:selected {{ background: {p.line}; color: {p.text}; }}
@@ -283,7 +302,7 @@ QTableView::item:selected, QListWidget::item:selected {{ background: {p.line}; c
 QPlainTextEdit, QTextEdit {{
     background: {p.bg};
     border: 1px solid {p.line};
-    font-family: "{MONO}";
+    font-family: {mono};
     font-size: 12px;
 }}
 
@@ -326,7 +345,8 @@ def apply(app, palette_name: str = "console") -> Palette:
     _current = PALETTES.get(palette_name, CONSOLE)
     from PyQt6.QtGui import QFont
 
-    font = QFont(SANS)
+    font = QFont()
+    font.setFamilies(families(SANS))
     font.setPixelSize(13)
     font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
     app.setFont(font)

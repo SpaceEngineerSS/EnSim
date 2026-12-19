@@ -4,6 +4,31 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-19
+
+### Desktop
+
+- The interface in nineteen languages: English, Czech, German, Greek,
+  Spanish, French, Indonesian, Italian, Dutch, Polish, Brazilian Portuguese,
+  Swedish, Turkish, Vietnamese, Russian, Ukrainian, Japanese, Korean and
+  Simplified Chinese. EnSim starts in the language of the operating system
+  when it has it; *View → Language* chooses another, from the next start.
+  Menus, forms, tooltips, messages, plots and the HTML and PDF reports are
+  translated. Units, symbols, propellant names and numbers are the same in
+  every language, and numbers keep the decimal point. Project files and
+  exports do not depend on the language.
+- The translations were written with a language model against one glossary
+  per language and have not been reviewed by native-speaking engineers yet.
+  Corrections are welcome: a language is one JSON file, described on the
+  Languages page of the documentation.
+- Plots use a system typeface for Chinese, Japanese and Korean, which IBM
+  Plex does not cover.
+
+### Library
+
+- No change in behaviour. The library, the command line and their messages
+  stay in English.
+
 ## [4.2.0] - 2026-12-19
 
 ### Physics
@@ -388,7 +413,8 @@ results differ: see [Moving to 4.0](https://spaceengineerss.github.io/EnSim/migr
 - Initial open-source release with thermochemistry, ideal nozzle performance,
   PyQt6 interface, plotting and project export.
 
-[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.1...v4.1.0
 [4.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.0...v4.0.1

@@ -20,7 +20,16 @@ from ensim.utils.units import Quantity
 from .. import theme
 from ..i18n import core_text, tr
 from ..units import UNITS, fmt
-from ..widgets.controls import Choice, Form, Metric, NumberField, ResultTable, hint, primary_button
+from ..widgets.controls import (
+    Choice,
+    Form,
+    Metric,
+    NumberField,
+    ResultTable,
+    fit_side,
+    hint,
+    primary_button,
+)
 from ..widgets.plot import PlotCanvas
 from ..workspace import Workspace
 from .base import caption, metric_row
@@ -96,11 +105,11 @@ class CoolingView(QWidget):
         form.span(self.run_button)
         form.span(hint(tr("Uses the chamber contour and gas state from the last engine run.")))
         side = QWidget()
-        side.setFixedWidth(300)
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(18, 12, 12, 12)
         side_layout.addWidget(form)
         side_layout.addStretch()
+        fit_side(side)
         layout.addWidget(side)
 
         right = QWidget()

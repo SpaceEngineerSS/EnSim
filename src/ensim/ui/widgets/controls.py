@@ -193,6 +193,14 @@ class Choice(QComboBox):
         return index >= 0
 
 
+LABEL_WIDTH = 170  # px, widest form label on one line
+
+
+def fit_side(side: QWidget, least: int = 300, most: int = 400) -> None:
+    """Fix the width of a filled side column: wide enough for its buttons and labels."""
+    side.setFixedWidth(min(most, max(least, side.sizeHint().width())))
+
+
 class Form(QWidget):
     """Label / field grid with optional group headings."""
 
@@ -212,6 +220,10 @@ class Form(QWidget):
     def add(self, label: str, field: QWidget, tooltip: str = "") -> QWidget:
         text = QLabel(label)
         text.setObjectName("Muted")
+        if text.fontMetrics().horizontalAdvance(label) > LABEL_WIDTH:
+            # A long label, as translations often are, takes two lines
+            text.setWordWrap(True)
+            text.setFixedWidth(LABEL_WIDTH)
         if tooltip:
             text.setToolTip(tooltip)
             field.setToolTip(field.toolTip() or tooltip)

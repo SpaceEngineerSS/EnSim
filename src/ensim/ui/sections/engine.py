@@ -202,6 +202,7 @@ class EngineSection(Section):
         bar = QHBoxLayout()
         bar.setContentsMargins(18, 4, 18, 10)
         self.contour_info = caption("")
+        self.contour_info.setWordWrap(True)
         export = QPushButton(tr("Export contour…"))
         export.clicked.connect(self._export_contour)
         self.view3d_button = QPushButton(tr("3D view"))
