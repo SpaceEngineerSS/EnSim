@@ -385,3 +385,45 @@ def test_flight_export_from_the_file_menu(example, qapp, tmp_path, monkeypatch):
     assert "<LineString>" in (tmp_path / "flight.kml").read_text(encoding="utf-8")
     assert messages[-2] == "Flight written to flight.csv"
     assert messages[-1].startswith("Track written to flight.kml")
+
+
+def test_reports_with_figures_as_web_page_and_pdf(example, qapp, tmp_path):
+    from ensim.ui import theme
+    from ensim.ui.units import UNITS
+    from ensim.utils.units import UnitSystem
+
+    win = example
+    win.show_section(2)
+    win.run_current()
+    qapp.processEvents()
+    palette = theme.current()
+    win.set_units(UnitSystem.IMPERIAL)
+    try:
+        figures = win.report_figures("svg")
+        # Only plots with data are drawn: no dispersion was run, no cooling
+        assert set(figures) == {
+            "nozzle", "nozzle_flow", "altitude", "vehicle", "drag", "trajectory", "histories",
+        }  # fmt: skip
+        assert all(image.lstrip().startswith(b"<?xml") for image in figures.values())
+        # Drawn in SI and on paper, and the window keeps its own units and palette
+        assert b"[ft]" not in figures["trajectory"]
+        assert theme.PAPER.bg.encode() in figures["trajectory"]
+        assert UNITS.system is UnitSystem.IMPERIAL and theme.current() is palette
+
+        page = tmp_path / "report.html"
+        win.write_report(page)
+        text = page.read_text(encoding="utf-8")
+        assert text.startswith("<!DOCTYPE html>") and text.count("<figure>") == 7
+        assert "<h2>Flight</h2>" in text and "<td>Apogee</td>" in text
+        assert "<h2>Vehicle: " in text and "Static margin, full" in text
+        assert "http" not in text.split("</style>")[1]  # nothing fetched from elsewhere
+
+        pdf = tmp_path / "report.pdf"
+        win.write_report(pdf)
+        content = pdf.read_bytes()
+        assert content.startswith(b"%PDF") and len(content) > 100_000
+    finally:
+        win.set_units(UnitSystem.SI)
+    markdown = tmp_path / "report.md"
+    win.write_report(markdown)
+    assert "## Vehicle: " in markdown.read_text(encoding="utf-8")

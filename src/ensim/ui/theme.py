@@ -7,6 +7,7 @@ interface and in the plots comes from here.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,6 +82,18 @@ _current = CONSOLE
 
 def current() -> Palette:
     return _current
+
+
+@contextmanager
+def using(palette: Palette):
+    """Draw with another palette for a while, without restyling the application."""
+    global _current
+    previous = _current
+    _current = palette
+    try:
+        yield palette
+    finally:
+        _current = previous
 
 
 def load_fonts() -> None:

@@ -567,6 +567,9 @@ class VehicleSection(Section):
             f"{fmt(UNITS.show(rocket.reference_diameter, Quantity.LENGTH))} {unit} diameter"
         )
 
+    def report_figures(self) -> list[tuple[str, object, float]]:
+        return [("vehicle", self.diagram, 2.6), ("drag", self.drag_plot, 3.4)]
+
     def restyle(self) -> None:
         if self.built:
             self.diagram.restyle()

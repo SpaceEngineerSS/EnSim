@@ -113,6 +113,38 @@ class PlotCanvas(QWidget):
         self._label.deleteLater()
         self._layout.addWidget(self._canvas)
 
+    @property
+    def has_data(self) -> bool:
+        return self._has_data
+
+    def render_image(
+        self,
+        fmt: str = "svg",
+        size: tuple[float, float] = (7.2, 3.6),
+        dpi: int = 200,
+        palette: theme.Palette = theme.PAPER,
+    ) -> bytes | None:
+        """The plot as SVG or PNG bytes in the given palette, or None without data.
+
+        Drawn on a figure of its own, so the canvas on screen is not touched
+        and the plot does not have to have been shown.
+        """
+        if not self._has_data:
+            return None
+        import io
+
+        import matplotlib as mpl
+        from matplotlib.figure import Figure
+
+        _register_fonts()
+        buffer = io.BytesIO()
+        with theme.using(palette), mpl.rc_context(theme.matplotlib_rc(palette)):
+            figure = Figure(figsize=size, layout="constrained")
+            figure.set_facecolor(palette.bg)
+            self._render(figure)
+            figure.savefig(buffer, format=fmt, dpi=dpi)
+        return buffer.getvalue()
+
     def refresh(self, has_data: bool = True) -> None:
         """Redraw from the owner's data; deferred while the canvas is hidden."""
         self._has_data = has_data

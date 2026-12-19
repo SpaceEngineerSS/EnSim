@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ensim.utils.units import Quantity, UnitSystem, display_unit, from_si, to_si
@@ -20,6 +22,16 @@ class Units(QObject):
         if system != self.system:
             self.system = system
             self.changed.emit(system)
+
+    @contextmanager
+    def showing(self, system: UnitSystem):
+        """Format in another system for a while, without telling the widgets."""
+        previous = self.system
+        self.system = system
+        try:
+            yield
+        finally:
+            self.system = previous
 
     def unit(self, quantity: Quantity, overrides: dict[UnitSystem, str] | None = None) -> str:
         if overrides and self.system in overrides:

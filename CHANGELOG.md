@@ -34,6 +34,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   In the library: `ensim.core.wind.WindProfile` and
   `simulate_flight_6dof(..., wind_profile=...)`.
 
+- Reports with figures. *File → Export report* now writes a self-contained
+  web page or an A4 PDF with the nozzle, the vehicle, the drag curve, the
+  trajectory, the time histories and the dispersion, next to the tables. The
+  report also gained a vehicle section, the launch conditions and the flight
+  events. Markdown stays available for text and tables only. Reports are in
+  SI units and in the light palette, whatever the window shows.
 - Flight export. *File → Export flight* writes the time histories of the
   last flight as CSV, or its track as KML with the events marked, for Google
   Earth and other map viewers. `ensim run --flight --trajectory FILE` does the

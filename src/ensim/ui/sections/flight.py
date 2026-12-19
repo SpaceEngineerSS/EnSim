@@ -387,6 +387,13 @@ class FlightSection(Section):
         )
         self.events.set_rows(rows)
 
+    def report_figures(self) -> list[tuple[str, object, float]]:
+        return [
+            ("trajectory", self.trajectory_plot, 3.4),
+            ("histories", self.history_plot, 5.0),
+            ("dispersion", self.dispersion.plot, 3.6),
+        ]
+
     def restyle(self) -> None:
         if self.built:
             self._show_events()

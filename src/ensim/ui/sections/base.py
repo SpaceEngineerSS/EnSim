@@ -60,6 +60,10 @@ class Section(QWidget):
     def run(self) -> None:
         """Primary action of the section."""
 
+    def report_figures(self) -> list[tuple[str, object, float]]:
+        """(key, plot, height in inches) for each plot of this page a report can show."""
+        return []
+
     def restyle(self) -> None:
         """Called after the theme changes."""
 

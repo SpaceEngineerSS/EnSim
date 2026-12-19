@@ -48,7 +48,8 @@ transitions.
 ## Files
 
 Projects are `.ensim` files (plain JSON, see [project files](../library/project-files.md)).
-*File → Export report* writes a Markdown summary; *Export results as JSON*
+*File → Export report* writes the session as a web page or a PDF with its
+figures, or as Markdown with text and tables only; *Export results as JSON*
 writes every number the session computed. *Export flight* writes the time
 histories of the last flight as CSV, or its track as KML. Right-click any plot to save it as
 PNG or SVG, or to export its data as CSV.

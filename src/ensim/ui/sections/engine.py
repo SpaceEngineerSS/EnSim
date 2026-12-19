@@ -347,6 +347,17 @@ class EngineSection(Section):
             if view.widget is not None:
                 view.widget.engine_changed()
 
+    def report_figures(self) -> list[tuple[str, object, float]]:
+        figures = [
+            ("nozzle", self.contour_plot, 3.0),
+            ("nozzle_flow", self.profile_plot, 3.6),
+            ("altitude", self.altitude_plot, 3.4),
+        ]
+        cooling = self.cooling.widget
+        if cooling is not None and cooling._results is not None:
+            figures.append(("cooling", cooling.plot, 3.8))
+        return figures
+
     def restyle(self) -> None:
         if not self.built:
             return

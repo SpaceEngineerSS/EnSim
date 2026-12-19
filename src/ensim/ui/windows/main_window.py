@@ -401,13 +401,49 @@ class MainWindow(QMainWindow):
         if self.workspace.result is None:
             self.notify("Run the engine before exporting a report")
             return
-        suggestion = f"{self.workspace.project.project_name}.md"
-        path, _ = QFileDialog.getSaveFileName(self, "Export report", suggestion, "Markdown (*.md)")
+        suggestion = f"{self.workspace.project.project_name}.html"
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export report",
+            suggestion,
+            "Web page with figures (*.html);;PDF with figures (*.pdf);;Markdown, text only (*.md)",
+        )
         if path:
-            from ..report import write_report
+            self.write_report(Path(path))
 
-            write_report(self.workspace, Path(path))
-            self.notify(f"Report written to {Path(path).name}")
+    def report_figures(self, fmt: str) -> dict[str, bytes]:
+        """Every plot that has data, drawn for print: light palette, SI units."""
+        from ensim.utils.units import UnitSystem
+
+        from ..units import UNITS
+
+        figures: dict[str, bytes] = {}
+        with UNITS.showing(UnitSystem.SI):
+            for index in range(3):  # engine, vehicle, flight
+                section = self.section(index)
+                section.ensure_built()
+                for key, plot, height in section.report_figures():
+                    image = plot.render_image(fmt, size=(7.2, height))
+                    if image is not None:
+                        figures[key] = image
+        return figures
+
+    def write_report(self, path: Path) -> None:
+        """Write the report in the format of the file name: .html, .pdf or Markdown."""
+        from .. import report
+
+        kind = path.suffix.lower()
+        try:
+            if kind in (".html", ".htm"):
+                report.write_html(self.workspace, path, self.report_figures("svg"))
+            elif kind == ".pdf":
+                report.write_pdf(self.workspace, path, self.report_figures("png"))
+            else:
+                report.write_report(self.workspace, path)
+        except OSError as error:
+            self.notify(f"Report not written: {error}")
+            return
+        self.notify(f"Report written to {path.name}")
 
     def export_json(self) -> None:
         if self.workspace.result is None:
