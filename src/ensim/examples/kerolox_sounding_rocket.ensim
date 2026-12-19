@@ -28,6 +28,7 @@
     "body_mass": 2.5,
     "body_material": "fiberglass",
     "axial_drag_coefficient": 0.42,
+    "drag_model": "geometry",
     "fin_count": 4,
     "fin_root_chord": 0.26,
     "fin_tip_chord": 0.1,

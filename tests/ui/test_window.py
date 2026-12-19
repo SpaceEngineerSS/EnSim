@@ -341,6 +341,9 @@ def test_the_geometry_drag_model_is_chosen_on_the_vehicle_page(example, qapp):
     win.show_section(1)
     qapp.processEvents()
     vehicle = win.sections[1]
+    # The example ships with the geometry model; start from the constant one
+    assert vehicle.drag_model.value() == "geometry" and not vehicle.cd.isEnabled()
+    vehicle.drag_model.set_value("constant")
     vehicle._redraw.stop()
     vehicle._update_design()
     assert vehicle.cd.isEnabled() and not vehicle.finish.isEnabled()

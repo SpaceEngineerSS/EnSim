@@ -22,13 +22,13 @@ message that names the field, for example
   },
   "rocket": {
     "name": "Kerolox sounding rocket", "nose_shape": "haack", "nose_length": 0.45,
-    "body_length": 1.8, "body_diameter": 0.12, "axial_drag_coefficient": 0.42,
+    "body_length": 1.8, "body_diameter": 0.12, "drag_model": "geometry",
     "fin_count": 4, "fin_root_chord": 0.26, "fin_tip_chord": 0.10, "fin_span": 0.16,
     "engine_mass_dry": 2.0, "tank_length": 0.45, "fuel_mass": 0.97, "oxidizer_mass": 2.23
   },
   "recovery": {"dual_deploy": true, "drogue_diameter": 0.45, "main_diameter": 1.5, "main_deploy_altitude": 300.0},
   "environment": {"wind_speed": 4.0, "wind_direction": 270.0, "rail_length": 3.0, "launch_angle": 87.0},
-  "results": {"isp_vacuum": 257.3, "thrust": 427.3, "apogee": 6404.1}
+  "results": {"isp_vacuum": 257.3, "thrust": 427.3, "apogee": 5564.0}
 }
 ```
 

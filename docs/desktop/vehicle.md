@@ -32,6 +32,10 @@ small angles of attack at subsonic speed.
 
 ## Drag
 
+<figure markdown>
+![Vehicle, drag view](../assets/screens/vehicle_drag.png)
+</figure>
+
 The Drag tab plots the drag coefficient the flight will use against Mach
 number at sea level. With the geometry model it shows each source, the total
 while coasting and, once the engine has run, the total while burning, when the

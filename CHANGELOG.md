@@ -4,6 +4,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-19
+
+Flight physics and the working tools around a project. Projects and scripts
+from 4.0 run unchanged. Flights in wind come out slightly different because of
+the damping moments; everything else changes only when the new options are
+chosen.
+
 ### Physics
 
 - Drag from the geometry. A vehicle can now build its drag coefficient up
@@ -15,6 +22,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   `rocket.drag_model = "geometry"`; existing projects and scripts keep the
   constant coefficient. The Vehicle page has a Drag tab with the curve and
   its parts, and new inputs for surface finish, fin thickness and fin edges.
+  The kerolox sounding rocket example now uses the geometry model: its apogee
+  is 5564 m, where the constant coefficient gave 6542 m.
 - Pitch and yaw damping in the flight model: the aerodynamic damping moment
   from the Barrowman normal-force derivatives of body and fins, and jet
   damping while the engine burns. Oscillations after rail exit and after gusts
@@ -317,7 +326,8 @@ results differ: see [Moving to 4.0](https://spaceengineerss.github.io/EnSim/migr
 - Initial open-source release with thermochemistry, ideal nozzle performance,
   PyQt6 interface, plotting and project export.
 
-[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.1...HEAD
+[Unreleased]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.1...v4.1.0
 [4.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/SpaceEngineerSS/EnSim/compare/v3.0.1...v4.0.0
 [3.0.1]: https://github.com/SpaceEngineerSS/EnSim/compare/v3.0.0...v3.0.1

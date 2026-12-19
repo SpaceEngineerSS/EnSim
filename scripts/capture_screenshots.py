@@ -91,6 +91,8 @@ def main() -> int:
     window.show_section(1)
     tab(vehicle, "Design")
     capture("vehicle_design")
+    tab(vehicle, "Drag")
+    capture("vehicle_drag")
     tab(vehicle, "Stages")
     capture("vehicle_stages")
 

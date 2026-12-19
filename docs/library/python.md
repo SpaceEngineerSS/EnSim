@@ -105,9 +105,9 @@ flight = simulate_flight_6dof(
     deploy_at_apogee=False, main_deploy_altitude_m=300,
     max_time=600,
 )
-flight.apogee_altitude, flight.apogee_time   # 6146 m, 36.9 s
+flight.apogee_altitude, flight.apogee_time   # 6279 m, 37.4 s
 flight.max_mach                              # 1.14
-flight.landing_x, flight.landing_y           # -1099 m east, 1166 m north
+flight.landing_x, flight.landing_y           # -826 m east, 1145 m north
 ```
 
 `effective_exit_area` is the nozzle exit area times the thrust-coefficient
@@ -131,6 +131,10 @@ drag.coefficient(0.3)                       # 0.435
 drag.components(1.05)                       # friction 0.247, nose 0.185, fins 0.117, base 0.238
 drag.coefficient(0.3, exit_area=0.004)      # 0.389 with the engine burning
 ```
+
+The flight above passes Mach 1, where the constant coefficient has no drag
+rise. Flown again with the geometry model it reaches 5459 m and Mach 0.96
+instead of 6279 m and Mach 1.14.
 
 A measured wind replaces `wind_speed` and `wind_direction_deg`:
 
@@ -164,8 +168,8 @@ study = run_monte_carlo(
     flight_options={"drogue_diameter": 0.45, "main_deploy_altitude_m": 300},
     max_time=600,
 )
-study.n_landed, study.cep_radius            # 50, 1844 m
-study.apogee_mean, study.apogee_std         # 5717 m, 992 m
+study.n_landed, study.cep_radius            # 50, 1800 m
+study.apogee_mean, study.apogee_std         # 5845 m, 918 m
 ```
 
 `DispersionConfig(wind_profile=sounding, wind_profile_sigma=0.2,
