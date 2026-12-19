@@ -206,3 +206,13 @@ def test_engine_design_point_reports_whether_the_target_is_met():
     )
     assert not out_of_reach.optimal_params["target_isp_met"]
     assert "out of reach" in out_of_reach.message
+
+
+def test_long_optimisers_stop_when_cancelled():
+    from ensim.core.optimization import optimize_engine_parameters
+    from ensim.core.types import SimulationCancelled
+
+    with pytest.raises(SimulationCancelled):
+        optimize_gravity_turn(30_000.0, 500e3, 300.0, 24_000.0, cancel=lambda: True)
+    with pytest.raises(SimulationCancelled):
+        optimize_engine_parameters(1e6, 340.0, ("LCH4", "LOX"), cancel=lambda: True)

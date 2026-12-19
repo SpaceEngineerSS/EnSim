@@ -459,7 +459,9 @@ class OptimizeView(QWidget):
                     "mixture_ratio_range": (self.e_of_lo.value_si(), self.e_of_hi.value_si()),
                     "expansion_ratio": self.e_eps.value_si(),
                 }
-                work = lambda ctx: optimize_engine_parameters(**args)  # noqa: E731
+                work = lambda ctx: optimize_engine_parameters(  # noqa: E731
+                    **args, cancel=ctx.cancelled
+                )
             elif problem == "stages":
                 isps = [float(v) for v in self.s_isps.text().split(",") if v.strip()]
                 structure = [float(v) for v in self.s_structure.text().split(",") if v.strip()]
@@ -492,15 +494,25 @@ class OptimizeView(QWidget):
                     "propellant_mass": self.a_propellant.value_si(),
                     "constraints": constraints,
                 }
-                work = lambda ctx: optimize_gravity_turn(**args)  # noqa: E731
+                work = lambda ctx: optimize_gravity_turn(  # noqa: E731
+                    **args, cancel=ctx.cancelled
+                )
         except ValueError as error:
             self.message.setText(str(error))
             return
         self.run_button.setEnabled(False)
         self.message.setText("Optimising…")
         self.workspace.tasks.submit(
-            f"optimise-{problem}", work, on_result=self._done, on_error=self._failed
+            f"optimise-{problem}",
+            work,
+            on_result=self._done,
+            on_error=self._failed,
+            on_cancel=self._cancelled,
         )
+
+    def _cancelled(self) -> None:
+        self.run_button.setEnabled(True)
+        self.message.setText("Cancelled.")
 
     def _failed(self, message: str) -> None:
         self.run_button.setEnabled(True)

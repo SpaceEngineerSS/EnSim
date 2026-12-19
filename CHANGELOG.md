@@ -63,6 +63,8 @@ unchanged; some results move slightly, as listed.
   "did not fully converge" next to "optimization complete". It now runs to
   convergence and says whether the target Isp is reachable inside the bounds.
 - Both radial acoustic modes were listed as "0R"; they are 1R and 2R.
+- The engine design-point and gravity-turn searches can be cancelled (Esc);
+  `optimize_engine_parameters` and `optimize_gravity_turn` take `cancel=`.
 - Imperial units: cooling margins, the stage table and breakdown, sweep and
   comparison tables, flight events, optimiser results, the status line and
   chamber dimensions now follow the selected system. Large masses read

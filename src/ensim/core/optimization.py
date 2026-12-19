@@ -15,6 +15,7 @@ References:
     - Betts, "Survey of Numerical Methods for Trajectory Optimization"
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -22,6 +23,7 @@ from scipy.optimize import differential_evolution, minimize, minimize_scalar
 
 from .constants import EARTH_RADIUS_MEAN, G0
 from .mission import atmosphere_properties
+from .types import SimulationCancelled
 
 
 @dataclass
@@ -89,6 +91,7 @@ def optimize_gravity_turn(
     reference_area: float = 0.0,
     drag_coefficient: float = 0.5,
     integration_step: float = 0.25,
+    cancel: Callable[[], bool] | None = None,
 ) -> OptimizationResult:
     """
     Optimize gravity turn trajectory parameters.
@@ -116,6 +119,8 @@ def optimize_gravity_turn(
         kickoff_altitude: Altitude to begin pitchover (m)
         kickoff_angle: Initial pitch kick angle (deg)
         method: Optimization method ('SLSQP', 'L-BFGS-B', 'differential_evolution')
+        cancel: Polled before every trajectory; returning True stops the search
+            with :class:`~ensim.core.types.SimulationCancelled`.
 
     Returns:
         OptimizationResult with optimal parameters
@@ -150,6 +155,8 @@ def optimize_gravity_turn(
     def evaluate(x) -> GravityTurnEvaluation:
         key = tuple(float(value) for value in np.round(x, 12))
         if key not in evaluation_cache:
+            if cancel is not None and cancel():
+                raise SimulationCancelled("Optimisation cancelled")
             evaluation_cache[key] = _evaluate_gravity_turn(
                 vehicle_mass=vehicle_mass,
                 thrust=thrust,
@@ -731,6 +738,7 @@ def optimize_engine_parameters(
     mixture_ratio_range: tuple[float, float] = (2.5, 4.0),
     expansion_ratio: float = 40.0,
     ambient_pressure: float = 0.0,
+    cancel: Callable[[], bool] | None = None,
 ) -> OptimizationResult:
     """
     Optimize engine chamber conditions for target performance.
@@ -746,6 +754,8 @@ def optimize_engine_parameters(
             "NTO/N2H4", or a (fuel, oxidizer) pair of propellant keys
         chamber_pressure_range: (min, max) chamber pressure (Pa)
         mixture_ratio_range: (min, max) O/F ratio
+        cancel: Polled before every engine solution; returning True stops the
+            search with :class:`~ensim.core.types.SimulationCancelled`.
 
     Returns:
         OptimizationResult with optimal engine parameters
@@ -785,6 +795,8 @@ def optimize_engine_parameters(
     def evaluate(pressure_mpa: float, mixture_ratio: float):
         key = (round(pressure_mpa, 9), round(mixture_ratio, 9))
         if key not in evaluations:
+            if cancel is not None and cancel():
+                raise SimulationCancelled("Optimisation cancelled")
             result = analyze_engine(
                 EngineInputs(
                     fuel,

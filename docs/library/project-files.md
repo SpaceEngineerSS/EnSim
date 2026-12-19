@@ -28,7 +28,7 @@ message that names the field, for example
   },
   "recovery": {"dual_deploy": true, "drogue_diameter": 0.45, "main_diameter": 1.5, "main_deploy_altitude": 300.0},
   "environment": {"wind_speed": 4.0, "wind_direction": 270.0, "rail_length": 3.0, "launch_angle": 87.0},
-  "results": {"isp_vacuum": 257.3, "thrust": 427.3, "apogee": 6365.0}
+  "results": {"isp_vacuum": 257.3, "thrust": 427.3, "apogee": 6403.6}
 }
 ```
 
